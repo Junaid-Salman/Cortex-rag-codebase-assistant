@@ -220,12 +220,22 @@ node src/eval/generateAnswers.js --prompt cited   # slow: ~1-6 minutes per answe
 node src/eval/checkCitations.js                   # invented paths, ungrounded files, bad line numbers
 ```
 
-**Unit tests:**
+**Local API** (the backend for the planned web UI; binds `127.0.0.1` only, full contract in [`docs/api.md`](docs/api.md)):
 ```bash
+npm run api                                  # http://127.0.0.1:3030/api/v1 (CORTEX_API_PORT to change)
+curl -s 127.0.0.1:3030/api/v1/health
+```
+
+**Lint, format and unit tests:**
+```bash
+npm run lint        # ESLint + prettier --check
+npm run format      # prettier --write
 npm test
 ```
 
-Generation on CPU is slow (see Results). `cli.js` disables Node's request timeouts for that reason.
+Linting needs Node 22.13+ (ESLint 10, dev only); running Cortex itself still works on Node 18+.
+
+Generation on CPU is slow (see Results). `cli.js` and the API server disable Node's request timeouts for that reason.
 
 ---
 
@@ -257,8 +267,15 @@ cortex/
 │   │   ├── checkCitations.js    # report over saved answers
 │   │   ├── results/             # raw per-question eval results
 │   │   └── answers/             # generated answers and the manual review
+│   ├── graph/
+│   │   ├── graphQueries.js      # pure queries over graph rows: definitions, callers, callees, importers
+│   │   └── loadGraphRows.js     # paginated read of a tag's graph rows
+│   ├── api/                     # local HTTP/SSE API (Phase 5A): server.js, app.js, guards, jobs, registry, evalData
+│   ├── lib/                     # shared helpers (withRetry, Supabase error matching)
 │   └── cli.js                   # entry point: index | ask
-├── docs/                        # per-phase write-ups and the eval results
+├── .cortex/                     # local API registry (tag -> repo folder); git-ignored
+├── docs/                        # per-phase write-ups, the eval results and api.md (API v1 contract)
+├── eslint.config.js / .prettierrc.json   # lint and format config
 ├── findings.md / findings.html  # measured results, timings, limitations
 ├── Archieved/                   # one-off scripts used during development
 └── package.json
@@ -289,8 +306,10 @@ cortex/
 - [x] **v1** AST-aware chunking, with a [comparison against character splitting](docs/phase2-chunking-comparison.md)
 - [x] **v2** hybrid retrieval: vector search plus a code call/import graph ([write-up](docs/phase3-hybrid-retrieval.md))
 - [x] **v3** evaluation harness, line-range citations and a hallucination review ([results](docs/phase4-eval-results.md))
-- [ ] **Phase 5 (optional polish):** minimal web UI, demo recording, second repo to demonstrate multi-repo
-  filtering and give the evaluation a harder corpus
+- [ ] **Phase 5A** ESLint + Prettier and a local HTTP/SSE API (`npm run api`, [contract](docs/api.md)); built, awaiting owner sign-off
+- [ ] **Phase 5B/5C:** onboarding web portal (repo manager, streamed cited chat, code viewer, graph panel) and an
+  eval "Lab" tab on top of that API
+- [ ] Demo recording; second repo to demonstrate multi-repo filtering and give the evaluation a harder corpus
 - [ ] Embedding space visualization (2D projection of stored vectors, to sanity-check chunking quality)
 - [ ] Corrective RAG: self-grading retrieval with automatic re-querying
 - [ ] Agentic RAG: model-driven, multi-step retrieval across vector and graph sources

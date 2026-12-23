@@ -148,3 +148,30 @@ Cancels a running job (`SIGTERM` to the child): `200 { job, warnings: ["PARTIAL_
 #### Server restarts
 
 The child's PID is stored in the registry. On boot a live PID keeps the tag `indexing` with an `ORPHAN_JOB` warning and refuses new jobs and asks on it until that process is stopped and the API restarted; a dead PID marks the tag `partial`. A clean shutdown (`SIGINT`/`SIGTERM`) kills the child first.
+
+### Eval data (read-only, for the Lab tab)
+
+Nothing here runs an eval or generates answers. Ids must equal a file name from the data directory listing (`404 NOT_FOUND` otherwise, so `../x` is just "not found").
+
+| Endpoint | Response |
+| --- | --- |
+| `GET /eval/runs` | `{ runs: [{ id, createdAt, repo, status, ks, configs }] }`, newest first |
+| `GET /eval/runs/:id` | `{ meta, summary, perQuestion }`. `summary[k].overall[config]` and `summary[k].byType[type][config]` are `{ n, hit, recall, precision, mrr }`; `perQuestion[k][config]` are the saved rows `{ id, type, retrieved, expected, hit, recall, precision, rr }` |
+| `GET /eval/dataset` | `{ status, repo, questions: [{ id, type, question, expectedFiles, evidence }] }` |
+| `GET /eval/answers` | `{ answerSets: [{ id, repo, promptVersion, model, count }] }` |
+| `GET /eval/answers/:id` | `{ meta, answers: [{ ...saved answer, citationCheck }] }`; `citationCheck` is `null` with `reason: "REPO_NOT_FOUND"` when the dataset's `sourceRepoPath` is missing |
+| `GET /eval/review` | `{ text }` (the manual review markdown) |
+
+## Running the server
+
+`npm run api` (node `src/api/server.js`). Environment (all optional): `CORTEX_API_PORT` (default 3030), `CORTEX_ALLOWED_ORIGINS` (comma-separated extra origins; the API's own origins are always allowed), `CORTEX_REPO_ROOTS` (comma-separated allow-list for repo folders; when unset the server logs once that any existing absolute directory can be indexed or attached), `CORTEX_DATA_DIR` (registry location, default `.cortex/`). It needs `.env` with the Supabase URL and service key (read server-side only) and a running Ollama (`OLLAMA_BASE_URL` or `http://127.0.0.1:11434`). `SIGINT`/`SIGTERM` kills a running index child before the server closes.
+
+## Known limitations
+
+- The graph is name-based: same-named functions in different files are conflated (`ambiguous`). Importers are found by resolving import specifiers to files, which is stricter than the retriever's basename matching, so the two can disagree.
+- The hybrid context is untruncated (the model sees every fused document, unlike the eval, which cuts to k).
+- One question is answered at a time. An index job and a question share Ollama's CPU, so both slow down.
+- `loadRepo` walks the tree synchronously; file lists are cached for 30 s per root.
+- Cancelling an ask aborts the HTTP request to Ollama immediately, but the llama.cpp runner finishes the prompt-evaluation batch it is on before it goes idle; on a slow CPU that can take about a minute (measured in the Step 10 smoke). It does not continue to generation.
+- Tags indexed from the CLI outside the tag rules are not reachable through `:tag` routes.
+- `stale` is `null` for tags attached with `POST /repos` (their index time is unknown).

@@ -231,6 +231,7 @@ test("POST /repos attaches a root (attached, indexedAt null)", async () => {
   await withApp({}, async ({ base, registry }) => {
     const r = await json(await post(`${base}/repos`, { tag: "social-network", repoPath: repo }));
     assert.equal(r.status, 201);
+    assert.equal(r.body.graphRows, 5); // live counts, not a placeholder
     const e = registry.get("social-network");
     assert.equal(e.repoPath, repo);
     assert.equal(e.attached, true);
@@ -955,5 +956,38 @@ test("no secret leaks from job responses and events (key and URL on the child's 
 test("without a job manager the index-job routes answer 501", async () => {
   await withApp({}, async ({ base }) => {
     assert.equal((await startJob(base, {})).status, 501);
+  });
+});
+
+// ---- eval routes ----
+
+test("eval routes serve runs, dataset, answers and review, and 501 without evalData", async () => {
+  const calls = [];
+  const evalData = {
+    listRuns: () => (calls.push("runs"), [{ id: "eval-x" }]),
+    getRun: (id) => {
+      if (id !== "eval-x") throw new ApiError(404, "NOT_FOUND", "No such item.");
+      return { meta: { id }, summary: {}, perQuestion: {} };
+    },
+    getDataset: () => ({ status: "reviewed", repo: "r", questions: [] }),
+    listAnswerSets: () => [{ id: "answers-cited" }],
+    getAnswerSet: async (id) => ({ meta: { id }, answers: [] }),
+    getReview: () => ({ text: "# r" }),
+  };
+  await withApp({ evalData }, async ({ base }) => {
+    assert.deepEqual((await json(await fetch(`${base}/eval/runs`))).body, { runs: [{ id: "eval-x" }] });
+    assert.equal((await json(await fetch(`${base}/eval/runs/eval-x`))).body.meta.id, "eval-x");
+    const miss = await json(await fetch(`${base}/eval/runs/nope`));
+    assert.equal(miss.status, 404);
+    assert.equal(miss.body.error.code, "NOT_FOUND");
+    assert.equal((await json(await fetch(`${base}/eval/dataset`))).body.repo, "r");
+    assert.equal((await json(await fetch(`${base}/eval/answers`))).body.answerSets[0].id, "answers-cited");
+    assert.equal((await json(await fetch(`${base}/eval/answers/answers-cited`))).body.meta.id, "answers-cited");
+    assert.equal((await json(await fetch(`${base}/eval/review`))).body.text, "# r");
+    // read-only: no write verbs exist
+    assert.equal((await fetch(`${base}/eval/runs`, { method: "POST" })).status, 405);
+  });
+  await withApp({}, async ({ base }) => {
+    assert.equal((await fetch(`${base}/eval/runs`)).status, 501);
   });
 });

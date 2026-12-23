@@ -98,6 +98,8 @@ async function inPhase(phase, fn) {
  * @param {(opts: object) => AsyncIterable<string>} deps.streamAnswer
  * @param {(opts: { signal: AbortSignal }) => object} deps.createAskModel per-ask model bound to the signal
  * @param {number} [deps.heartbeatMs] SSE heartbeat interval (default 15000)
+ * @param {(root: string) => Promise<string[]>} [deps.getRepoFiles] shared cached lister (overrides `listRepoFiles`)
+ * @param {object} [deps.evalData] `createEvalData(...)`; the eval routes answer 501 without it
  * @param {(root: string) => Promise<string[]>} [deps.listRepoFiles]
  * @param {() => number} deps.getPort read per request, so tests can bind `:0` first
  * @param {string[]} [deps.allowedOrigins]
@@ -122,7 +124,7 @@ export function createApp(deps) {
   } = deps;
   // Default origins depend on the port, which tests only know after listen().
   const getAllowedOrigins = () => deps.allowedOrigins ?? defaultAllowedOrigins(getPort());
-  const getRepoFiles = createRepoFileCache({ listRepoFiles: deps.listRepoFiles, now });
+  const getRepoFiles = deps.getRepoFiles ?? createRepoFileCache({ listRepoFiles: deps.listRepoFiles, now });
 
   // Supabase reads are retried on the transient PGRST303 clock-skew rejection.
   const supabase = (fn) =>
@@ -215,8 +217,8 @@ export function createApp(deps) {
     const body = await readJson(req);
     const tag = validateTag(body.tag);
     const root = validateRepoPath(body.repoPath, { allowRoots });
-    const { chunks } = await countRows(tag);
-    if (chunks === 0) throw new ApiError(404, "UNKNOWN_TAG", `No index named "${tag}".`);
+    const counts = await countRows(tag);
+    if (counts.chunks === 0) throw new ApiError(404, "UNKNOWN_TAG", `No index named "${tag}".`);
 
     // Chunk sources are repo-relative; every sampled one must exist under the
     // chosen root, or the viewer would show another repo's files.
@@ -263,7 +265,7 @@ export function createApp(deps) {
       lastJob: null,
       orphan: false,
     });
-    return { status: 201, body: describe(entry, { chunks, graphRows: 0 }) };
+    return { status: 201, body: describe(entry, counts) };
   });
 
   route("GET", "/api/v1/repos/:tag/files", async ({ params }) => {
@@ -551,6 +553,19 @@ export function createApp(deps) {
     status: 200,
     body: { job: requireJobs().cancel(params.id), warnings: ["PARTIAL_TAG"] },
   }));
+
+  // ---- eval data for the Lab tab (read-only) ----
+  const evalRoute = (pattern, fn) =>
+    route("GET", pattern, async (ctx) => {
+      if (!deps.evalData) throw new ApiError(501, "NOT_IMPLEMENTED", "Eval data is not available.");
+      return { status: 200, body: await fn(deps.evalData, ctx) };
+    });
+  evalRoute("/api/v1/eval/runs", (e) => ({ runs: e.listRuns() }));
+  evalRoute("/api/v1/eval/runs/:id", (e, { params }) => e.getRun(params.id));
+  evalRoute("/api/v1/eval/dataset", (e) => e.getDataset());
+  evalRoute("/api/v1/eval/answers", (e) => ({ answerSets: e.listAnswerSets() }));
+  evalRoute("/api/v1/eval/answers/:id", (e, { params }) => e.getAnswerSet(params.id));
+  evalRoute("/api/v1/eval/review", (e) => e.getReview());
 
   /** Match `pathname` against the table; returns the route, its params and the methods seen. */
   function match(method, pathname) {
