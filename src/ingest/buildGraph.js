@@ -61,10 +61,7 @@ export async function buildGraph(files, repoDir, repoName, client) {
     }
   }
 
-  const { error: deleteError } = await client
-    .from("code_graph")
-    .delete()
-    .eq("repo", repoName);
+  const { error: deleteError } = await client.from("code_graph").delete().eq("repo", repoName);
   if (deleteError) {
     throw new Error(`Failed to clear existing graph rows for repo "${repoName}": ${deleteError.message}`);
   }

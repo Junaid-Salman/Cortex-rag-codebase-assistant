@@ -157,9 +157,7 @@ function chunkClass(classNode, leading = null) {
   const nameNode = classNode.childForFieldName("name");
   const className = nameNode ? nameNode.text : "AnonymousClass";
   const bodyNode = classNode.children.find((c) => c.type === "class_body");
-  const methods = bodyNode
-    ? bodyNode.children.filter((c) => c.type === "method_definition")
-    : [];
+  const methods = bodyNode ? bodyNode.children.filter((c) => c.type === "method_definition") : [];
 
   if (methods.length === 0) {
     return [

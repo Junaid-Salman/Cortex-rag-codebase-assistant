@@ -2,7 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { chunkCode } from "./chunkCode.js";
 
-const isCommentOnly = (text) => text.trim().split("\n").every((l) => /^\s*(\/\/|\/\*|\*|$)/.test(l));
+const isCommentOnly = (text) =>
+  text
+    .trim()
+    .split("\n")
+    .every((l) => /^\s*(\/\/|\/\*|\*|$)/.test(l));
 
 test("leading comment is folded into the function chunk (the c01 case)", () => {
   const src = [

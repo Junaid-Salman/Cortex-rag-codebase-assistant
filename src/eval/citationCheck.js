@@ -11,7 +11,7 @@
  * claim is true -- that is the manual part of the review.
  */
 
-const FILE_TOKEN = /[\w@.\/-]*[\w-]+\.(?:js|jsx|ts|tsx|mjs|cjs)\b/g;
+const FILE_TOKEN = /[\w@./-]*[\w-]+\.(?:js|jsx|ts|tsx|mjs|cjs)\b/g;
 // "Node.js", "Express.js" etc. are technology names, not file paths.
 const NOT_FILES = new Set(["node.js", "express.js", "react.js", "vue.js", "next.js", "nest.js"]);
 const LINE_MENTION = /\blines?\s+(\d+)(?:\s*[-–]\s*(\d+))?((?:\s*(?:,\s*and|,|and|&)\s*\d+)*)/gi;
@@ -105,7 +105,7 @@ export function analyzeAnswer({ answer, context, repoFiles, expectedFiles = [] }
             unattributed++;
             continue;
           }
-          const fileRanges = target.resolved ? ranges.get(target.resolved) ?? [] : [];
+          const fileRanges = target.resolved ? (ranges.get(target.resolved) ?? []) : [];
           const valid = fileRanges.some(([lo, hi]) => a >= lo && b <= hi);
           lineCites.push({ file: target.resolved ?? target.token, a, b, valid });
         }

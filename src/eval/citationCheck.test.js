@@ -27,13 +27,17 @@ test("resolveFile: exact, suffix, and nonexistent", () => {
 
 test("allowedRanges reads chunk headers and graph text", () => {
   const r = allowedRanges(context);
-  assert.deepEqual(r.get("routes/postRoutes.js"), [[14, 14], [17, 17]]);
+  assert.deepEqual(r.get("routes/postRoutes.js"), [
+    [14, 14],
+    [17, 17],
+  ]);
   assert.ok(r.get("middleware/authMiddleware.js").some(([a, b]) => a === 3 && b === 18));
 });
 
 test("valid citations pass", () => {
   const out = analyzeAnswer({
-    answer: "The protect middleware (middleware/authMiddleware.js, lines 3-18) is used in routes/postRoutes.js (lines 14 and 17).",
+    answer:
+      "The protect middleware (middleware/authMiddleware.js, lines 3-18) is used in routes/postRoutes.js (lines 14 and 17).",
     context,
     repoFiles,
   });

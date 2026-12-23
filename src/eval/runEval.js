@@ -101,11 +101,15 @@ async function main() {
 
   // Console report: overall + by question type, per k.
   const types = [...new Set(dataset.questions.map((q) => q.type))];
-  const report = [`# Retrieval eval — repo \`${opts.repo}\` (${dataset.questions.length} questions, dataset status: ${dataset.status})`];
+  const report = [
+    `# Retrieval eval — repo \`${opts.repo}\` (${dataset.questions.length} questions, dataset status: ${dataset.status})`,
+  ];
   for (const k of opts.ks) {
     const run = results.runs[k];
     report.push(`\n## k = ${k}`);
-    report.push(table("**Overall**", Object.fromEntries(opts.configs.map((c) => [c, aggregate(run[c])])), opts.configs));
+    report.push(
+      table("**Overall**", Object.fromEntries(opts.configs.map((c) => [c, aggregate(run[c])])), opts.configs),
+    );
     for (const type of types) {
       const byCfg = Object.fromEntries(opts.configs.map((c) => [c, aggregate(run[c].filter((q) => q.type === type))]));
       report.push(table(`**${type}**`, byCfg, opts.configs));

@@ -35,7 +35,9 @@ for (const file of answerFiles) {
   if (asJson) continue;
 
   console.log(`\n## prompt: ${saved.promptVersion} (${rows.length} answers)\n`);
-  console.log("| id | files cited | invented paths | ungrounded files | line cites | invalid lines | expected files cited |");
+  console.log(
+    "| id | files cited | invented paths | ungrounded files | line cites | invalid lines | expected files cited |",
+  );
   console.log("|---|---|---|---|---|---|---|");
   for (const r of rows) {
     console.log(
@@ -47,7 +49,13 @@ for (const file of answerFiles) {
   const lineCites = sum((r) => r.lineCites.length + r.unattributedLineCites);
   const lineBad = sum((r) => r.invalidLineCites.length + r.unattributedLineCites);
   console.log(
-    `| **total** | ${filesCited} | ${sum((r) => r.nonexistentFiles.length)} (${pct(sum((r) => r.nonexistentFiles.length), filesCited)}) | ${sum((r) => r.ungroundedFiles.length)} | ${lineCites} | ${lineBad} (${pct(lineBad, lineCites)}) | ${sum((r) => r.expectedFilesCited)}/${sum((r) => r.expectedFilesTotal)} (${pct(sum((r) => r.expectedFilesCited), sum((r) => r.expectedFilesTotal))}) |`,
+    `| **total** | ${filesCited} | ${sum((r) => r.nonexistentFiles.length)} (${pct(
+      sum((r) => r.nonexistentFiles.length),
+      filesCited,
+    )}) | ${sum((r) => r.ungroundedFiles.length)} | ${lineCites} | ${lineBad} (${pct(lineBad, lineCites)}) | ${sum((r) => r.expectedFilesCited)}/${sum((r) => r.expectedFilesTotal)} (${pct(
+      sum((r) => r.expectedFilesCited),
+      sum((r) => r.expectedFilesTotal),
+    )}) |`,
   );
 }
 if (asJson) console.log(JSON.stringify(all, null, 2));

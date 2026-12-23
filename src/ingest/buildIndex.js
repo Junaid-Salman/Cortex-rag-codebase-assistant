@@ -72,22 +72,14 @@ export async function buildIndex(repoDir, repoName, { chunker = "ast" } = {}) {
     });
   }
 
-  console.log(
-    `Split into ${docs.length} chunks. Embedding + uploading to Supabase...`,
-  );
+  console.log(`Split into ${docs.length} chunks. Embedding + uploading to Supabase...`);
 
   const embeddings = new OllamaEmbeddings({ model: "nomic-embed-text" });
-  const client = createClient(
-    process.env.SUPABASE_URL,
-    process.env.SUPABASE_SERVICE_KEY,
-  );
+  const client = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
 
   // Clear any existing chunks under this repo tag first, so re-indexing
   // doesn't silently accumulate stale/duplicate rows on top of old ones.
-  const { error: deleteError } = await client
-    .from("code_chunks")
-    .delete()
-    .eq("metadata->>repo", repoName);
+  const { error: deleteError } = await client.from("code_chunks").delete().eq("metadata->>repo", repoName);
   if (deleteError) {
     throw new Error(`Failed to clear existing chunks for repo "${repoName}": ${deleteError.message}`);
   }
@@ -98,9 +90,7 @@ export async function buildIndex(repoDir, repoName, { chunker = "ast" } = {}) {
     queryName: "match_code_chunks",
   });
 
-  console.log(
-    `✅ Indexed ${docs.length} chunks from ${files.length} files into Supabase.`,
-  );
+  console.log(`✅ Indexed ${docs.length} chunks from ${files.length} files into Supabase.`);
 
   if (chunker === "naive") {
     console.log("Skipping code graph (naive chunker is a baseline for evaluation only).");

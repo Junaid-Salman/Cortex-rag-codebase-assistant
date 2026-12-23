@@ -3,11 +3,7 @@ import assert from "node:assert/strict";
 import { distinctFiles, scoreQuestion, aggregate } from "./metrics.js";
 
 test("distinctFiles keeps rank order and dedupes", () => {
-  const docs = [
-    { metadata: { source: "a.js" } },
-    { metadata: { source: "b.js" } },
-    { metadata: { source: "a.js" } },
-  ];
+  const docs = [{ metadata: { source: "a.js" } }, { metadata: { source: "b.js" } }, { metadata: { source: "a.js" } }];
   assert.deepEqual(distinctFiles(docs), ["a.js", "b.js"]);
 });
 
