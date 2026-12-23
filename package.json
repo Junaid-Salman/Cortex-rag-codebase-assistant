@@ -4,7 +4,9 @@
   "main": "index.js",
   "scripts": {
     "test": "node --test src/eval/metrics.test.js src/chain/citations.test.js src/eval/citationCheck.test.js src/ingest/chunkCode.test.js",
-    "eval": "node src/eval/runEval.js"
+    "eval": "node src/eval/runEval.js",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write ."
   },
   "keywords": [],
   "author": "",
@@ -24,5 +26,11 @@
     "tree-sitter-javascript": "^0.25.0",
     "tree-sitter-typescript": "^0.23.2",
     "undici": "^7.29.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3"
   }
 }

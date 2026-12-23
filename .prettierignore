@@ -1,0 +1,9 @@
+node_modules
+package-lock.json
+src/eval/results
+src/eval/answers
+src/eval/dataset.json
+findings.html
+*.md
+Archieved
+.claude
