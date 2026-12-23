@@ -6,6 +6,9 @@ import os from "node:os";
 import path from "node:path";
 import { createApp, createRepoFileCache } from "./app.js";
 import { createRegistry } from "./registry.js";
+import { createJobManager } from "./jobs.js";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import { Document } from "@langchain/core/documents";
 import { ApiError } from "./errors.js";
 
@@ -72,7 +75,7 @@ const GRAPH_ROWS = [
 ];
 
 /** Start the app with fake deps on 127.0.0.1:0; `over` overrides deps. */
-async function withApp(over, fn) {
+async function withApp({ makeJobs, ...over }, fn) {
   const registry = createRegistry({ file: path.join(tmp, `reg-${Math.random().toString(36).slice(2)}.json`) });
   const calls = { listRepoFiles: 0 };
   let server;
@@ -99,6 +102,7 @@ async function withApp(over, fn) {
     createAskModel: () => ({}),
     retry: { sleep: async () => {}, delayMs: 0 },
     log: () => {},
+    ...(makeJobs ? { jobs: makeJobs(registry) } : {}),
     ...over,
   };
   server = http.createServer(createApp(deps));
@@ -713,5 +717,243 @@ test("done.citationCheck marks a correctly cited repo-relative file as grounded"
     assert.equal(citationCheck.files[0].grounded, true);
     assert.deepEqual(citationCheck.nonexistentFiles, []);
     assert.equal(citationCheck.invalidLineCites.length, 0);
+  });
+});
+
+// ---- index jobs ----
+
+function fakeChild() {
+  const child = new EventEmitter();
+  child.pid = 31337;
+  child.stdout = new PassThrough();
+  child.stderr = new PassThrough();
+  child.signals = [];
+  child.kill = (sig) => child.signals.push(sig);
+  return child;
+}
+
+/** Options for withApp that wire a real job manager to a fake spawn; `spawned` collects the children. */
+function jobOpts(spawned = []) {
+  return {
+    makeJobs: (registry) =>
+      createJobManager({
+        registry,
+        cliPath: "/cortex/src/cli.js",
+        cwd: "/cortex",
+        secrets: [FAKE_KEY, FAKE_URL],
+        spawn: (cmd, args) => {
+          const child = fakeChild();
+          spawned.push({ cmd, args, child });
+          return child;
+        },
+      }),
+    // a brand-new tag has no rows; "social-network" and "shop" do
+    countRows: async (tag) => (tag.startsWith("new") ? { chunks: 0, graphRows: 0 } : { chunks: 10, graphRows: 5 }),
+  };
+}
+const startJob = (base, body) => post(`${base}/index-jobs`, { repoPath: repo, name: "newrepo", ...body });
+
+test("POST /index-jobs returns 202 at once and spawns the CLI for the derived tag", async () => {
+  const spawned = [];
+  await withApp(jobOpts(spawned), async ({ base, registry }) => {
+    const r = await json(await startJob(base, {}));
+    assert.equal(r.status, 202);
+    assert.equal(r.body.job.tag, "newrepo");
+    assert.equal(r.body.job.status, "running");
+    assert.deepEqual(spawned[0].args, ["/cortex/src/cli.js", "index", repo, "newrepo", "--chunker", "ast"]);
+    assert.equal(registry.get("newrepo").state, "indexing");
+
+    spawned[0].child.emit("close", 0);
+    const list = await json(await fetch(`${base}/index-jobs`));
+    assert.equal(list.body.jobs[0].status, "succeeded");
+    assert.equal((await json(await fetch(`${base}/index-jobs/${r.body.job.id}`))).body.job.status, "succeeded");
+    assert.equal((await json(await fetch(`${base}/index-jobs/nope`))).body.error.code, "NOT_FOUND");
+
+    const naive = await json(await startJob(base, { chunker: "naive" }));
+    assert.equal(naive.body.job.tag, "newrepo-naive");
+  });
+});
+
+test("POST /index-jobs guards: name, chunker, protected eval tags, confirm mismatch, repo path", async () => {
+  const spawned = [];
+  await withApp(jobOpts(spawned), async ({ base }) => {
+    const code = async (body) => (await json(await startJob(base, body))).body.error.code;
+    assert.equal(await code({ name: "x-naive" }), "BAD_NAME");
+    assert.equal(await code({ name: "Bad Name" }), "BAD_NAME");
+    assert.equal(await code({ chunker: "other" }), "BAD_REQUEST");
+    assert.equal(await code({ name: "social-network" }), "PROTECTED_TAG");
+    assert.equal(
+      await code({ name: "social-network", chunker: "naive", replace: "social-network-naive" }),
+      "PROTECTED_TAG",
+    );
+    assert.equal(await code({ replace: "something-else" }), "CONFIRM_MISMATCH");
+    assert.equal(await code({ repoPath: "relative/path" }), "BAD_REPO_PATH");
+    assert.equal(await code({ repoPath: path.join(tmp, "missing") }), "BAD_REPO_PATH");
+    assert.equal(spawned.length, 0);
+    // a failed validation after reservation must not leave the manager reserved
+    assert.equal((await startJob(base, {})).status, 202);
+  });
+});
+
+test("POST /index-jobs: allow-list is enforced", async () => {
+  await withApp({ ...jobOpts(), allowRoots: [path.join(tmp, "allowed-only")] }, async ({ base }) => {
+    assert.equal((await json(await startJob(base, {}))).body.error.code, "BAD_REPO_PATH");
+  });
+});
+
+test("existing tag needs replace === tag (TAG_EXISTS with counts); no job starts without it", async () => {
+  const spawned = [];
+  await withApp(jobOpts(spawned), async ({ base }) => {
+    const r = await json(await startJob(base, { name: "shop" }));
+    assert.equal(r.status, 409);
+    assert.equal(r.body.error.code, "TAG_EXISTS");
+    assert.deepEqual(r.body.error.details, { tag: "shop", chunks: 10, graphRows: 5 });
+    assert.equal(spawned.length, 0);
+    assert.equal((await startJob(base, { name: "shop", replace: "shop" })).status, 202);
+    assert.equal(spawned.length, 1);
+  });
+});
+
+test("a registered tag with no rows still counts as existing", async () => {
+  await withApp(jobOpts(), async ({ base, registry }) => {
+    registry.upsert("newrepo", { repoPath: repo });
+    assert.equal((await json(await startJob(base, {}))).body.error.code, "TAG_EXISTS");
+  });
+});
+
+test("second job while one runs -> 409 JOB_RUNNING", async () => {
+  await withApp(jobOpts(), async ({ base }) => {
+    assert.equal((await startJob(base, {})).status, 202);
+    const r = await json(await startJob(base, { name: "newother" }));
+    assert.equal(r.status, 409);
+    assert.equal(r.body.error.code, "JOB_RUNNING");
+  });
+});
+
+test("ask on a tag being indexed -> 409 TAG_INDEXING; an ask on another tag still works", async () => {
+  await withApp(jobOpts(), async ({ base }) => {
+    assert.equal((await startJob(base, {})).status, 202);
+    const r = await json(await ask(base, { tag: "newrepo" }));
+    assert.equal(r.body.error.code, "TAG_INDEXING");
+    const other = await ask(base, { tag: "shop" });
+    assert.equal(other.status, 200);
+    await sseReader(other).done;
+  });
+});
+
+test("index job on a tag with a running ask -> 409 TAG_IN_USE", async () => {
+  await withApp({ ...jobOpts(), streamAnswer: makeStream({ delayMs: 300 }) }, async ({ base }) => {
+    const sse = sseReader(await ask(base, { tag: "shop" }));
+    await sse.waitFor("retrieval");
+    const r = await json(await startJob(base, { name: "shop", replace: "shop" }));
+    assert.equal(r.body.error.code, "TAG_IN_USE");
+    await sse.done;
+  });
+});
+
+test("job and ask on the same tag in the same tick: exactly one is accepted", async () => {
+  const spawned = [];
+  await withApp(
+    {
+      ...jobOpts(spawned),
+      // resolves after a tick so both handlers are in flight together
+      countRows: async () => {
+        await sleep(5);
+        return { chunks: 10, graphRows: 5 };
+      },
+    },
+    async ({ base }) => {
+      const [j, a] = await Promise.all([startJob(base, { name: "shop", replace: "shop" }), ask(base, { tag: "shop" })]);
+      const jobOk = j.status === 202;
+      const askOk = a.status === 200;
+      assert.equal(jobOk !== askOk, true, `job ${j.status}, ask ${a.status}`);
+      if (jobOk) assert.equal((await a.json()).error.code, "TAG_INDEXING");
+      else assert.equal((await j.json()).error.code, "TAG_IN_USE");
+      if (askOk) await sseReader(a).done;
+    },
+  );
+});
+
+test("a reservation whose TAG_EXISTS check fails is released (a following ask is accepted)", async () => {
+  await withApp(jobOpts(), async ({ base }) => {
+    assert.equal((await startJob(base, { name: "shop" })).status, 409); // TAG_EXISTS
+    const a = await ask(base, { tag: "shop" });
+    assert.equal(a.status, 200);
+    await sseReader(a).done;
+  });
+});
+
+test("GET /index-jobs/:id/events replays state, streams progress and ends; a late subscriber sees the end", async () => {
+  const spawned = [];
+  await withApp(jobOpts(spawned), async ({ base }) => {
+    const { body } = await json(await startJob(base, {}));
+    const id = body.job.id;
+    const sse = sseReader(await fetch(`${base}/index-jobs/${id}/events`));
+    const first = await sse.waitFor("progress");
+    assert.equal(first.status, "running"); // replayed current state
+    const { child } = spawned[0];
+    child.stdout.write("Found 3 files in /x\n");
+    await sleep(30);
+    child.emit("close", 0);
+    await sse.done;
+    const types = sse.events.map((e) => e.event);
+    assert.ok(types.includes("log"));
+    assert.equal(types.at(-1), "end");
+    assert.ok(sse.events.some((e) => e.event === "progress" && e.data.stage === "scanning"));
+    assert.equal(sse.events.at(-1).data.status, "succeeded");
+
+    const late = sseReader(await fetch(`${base}/index-jobs/${id}/events`));
+    await late.done;
+    assert.deepEqual(
+      late.events.map((e) => e.event),
+      ["progress", "end"],
+    );
+    assert.equal((await json(await fetch(`${base}/index-jobs/missing/events`))).body.error.code, "NOT_FOUND");
+  });
+});
+
+test("DELETE /index-jobs/:id cancels with a PARTIAL_TAG warning; a finished job is 409", async () => {
+  const spawned = [];
+  await withApp(jobOpts(spawned), async ({ base, registry }) => {
+    const { body } = await json(await startJob(base, {}));
+    const r = await json(await fetch(`${base}/index-jobs/${body.job.id}`, { method: "DELETE" }));
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.warnings, ["PARTIAL_TAG"]);
+    assert.equal(r.body.job.status, "cancelled");
+    assert.deepEqual(spawned[0].child.signals, ["SIGTERM"]);
+    assert.equal(registry.get("newrepo").state, "partial");
+    spawned[0].child.emit("close", null);
+    const again = await json(await fetch(`${base}/index-jobs/${body.job.id}`, { method: "DELETE" }));
+    assert.equal(again.body.error.code, "JOB_NOT_RUNNING");
+  });
+});
+
+test("no secret leaks from job responses and events (key and URL on the child's output)", async () => {
+  const spawned = [];
+  await withApp(jobOpts(spawned), async ({ base }) => {
+    const { body } = await json(await startJob(base, {}));
+    const id = body.job.id;
+    const sse = sseReader(await fetch(`${base}/index-jobs/${id}/events`));
+    await sse.waitFor("progress");
+    const { child } = spawned[0];
+    child.stdout.write(`using ${FAKE_URL} and ${FAKE_KEY}\n`);
+    child.stderr.write(`Error: ${FAKE_URL}/rest/v1 rejected ${FAKE_KEY}\n`);
+    await sleep(30);
+    child.emit("close", 1);
+    await sse.done;
+    const text = JSON.stringify([
+      sse.events,
+      await (await fetch(`${base}/index-jobs/${id}`)).text(),
+      await (await fetch(`${base}/index-jobs`)).text(),
+    ]);
+    assert.ok(!text.includes(FAKE_KEY), "key leaked");
+    assert.ok(!text.includes("fakeproject"), "url leaked");
+    assert.ok(text.includes("rejected"), "stderr tail kept (scrubbed)");
+  });
+});
+
+test("without a job manager the index-job routes answer 501", async () => {
+  await withApp({}, async ({ base }) => {
+    assert.equal((await startJob(base, {})).status, 501);
   });
 });

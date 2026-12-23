@@ -118,3 +118,33 @@ Comment lines `: ping` arrive every 15 s while the model is silent (prompt evalu
 ### `POST /ask/cancel`
 
 Body optional: empty or `{}` cancels the running ask; `{ askId }` cancels it only if that is the running ask. Response `{ cancelled: true, askId }` or `{ cancelled: false }` (idle or other id). The cancelled stream ends with an `error` event `{ code: "CANCELLED" }`.
+
+### Index jobs
+
+Indexing runs as a background job: the API spawns `node src/cli.js index <repoPath> <tag> --chunker <ast|naive>` as a child process (no shell) and parses its output into stages. One job runs at a time (the embedding step and Supabase's free tier are the bottleneck), and index embedding shares Ollama's CPU with any running ask.
+
+Re-indexing **deletes the tag's rows first**, so the tag is empty or partial while the job runs; asks on it are refused (`409 TAG_INDEXING`) and a cancelled or failed job leaves the registry state `partial`.
+
+#### `POST /index-jobs`
+
+Body `{ repoPath, name, chunker?: "ast"|"naive", replace? }`. The tag is derived: `name` for `ast` (default), `name-naive` for `naive`; names ending in `-naive` are rejected (`400 BAD_NAME`). The API never indexes a tag it was not told about. Returns `202 { job }` immediately.
+
+Refusals: `400 BAD_NAME` / `BAD_REQUEST` / `BAD_REPO_PATH` (incl. `CORTEX_REPO_ROOTS`), `400 CONFIRM_MISMATCH` (`replace` is not the derived tag), `409 PROTECTED_TAG` (the evaluation index `dataset.repo` and its `-naive` twin may only be re-indexed from the CLI), `409 JOB_RUNNING`, `409 ORPHAN_JOB` (an index process from a previous server run is still alive; `details.pid`), `409 TAG_IN_USE` (a question is being answered on that tag), `409 TAG_EXISTS` (a registry entry or rows exist; `details: { tag, chunks, graphRows }`) unless `replace` equals the tag.
+
+Job: `{ id, tag, name, chunker, repoPath, status ("running"|"succeeded"|"failed"|"cancelled"), stage, stats: { files, chunks, graphRows }, startedAt, endedAt, exitCode, stderrTail (last 20 lines), logTail, warnings }`. Stages: `starting`, `scanning`, `embedding`, `chunks-stored`, `graph-stored` or `done-naive`, `done`. Progress is stage-based only (no percentage). All lines are scrubbed of URLs and secrets.
+
+#### `GET /index-jobs`, `GET /index-jobs/:id`
+
+`{ jobs: [...] }` (newest first; the last 20 are kept in memory) and `{ job }`. `404 NOT_FOUND` for an unknown id.
+
+#### `GET /index-jobs/:id/events`
+
+Server-Sent Events: `progress` (a job snapshot; the first event replays the current state, so a late subscriber sees it), `log` (`{ stream, line }`), and `end` (the final snapshot, then the stream closes). Reconnecting is harmless (it only re-subscribes).
+
+#### `DELETE /index-jobs/:id`
+
+Cancels a running job (`SIGTERM` to the child): `200 { job, warnings: ["PARTIAL_TAG"] }`. The tag is marked `partial` because its rows may be half written. A finished job is `409 JOB_NOT_RUNNING`.
+
+#### Server restarts
+
+The child's PID is stored in the registry. On boot a live PID keeps the tag `indexing` with an `ORPHAN_JOB` warning and refuses new jobs and asks on it until that process is stopped and the API restarted; a dead PID marks the tag `partial`. A clean shutdown (`SIGINT`/`SIGTERM`) kills the child first.

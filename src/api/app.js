@@ -14,6 +14,7 @@ import { openSse, readJson, sendError, sendJson, toErrorBody } from "./http.js";
 import {
   checkHostAndOrigin,
   defaultAllowedOrigins,
+  deriveTag,
   isProtectedTag,
   resolveRepoFile,
   validateRepoPath,
@@ -468,6 +469,88 @@ export function createApp(deps) {
       if (activeAsk?.askId === askId) activeAsk = null;
     }
   });
+
+  // ---- index jobs ----
+  const requireJobs = () => {
+    if (!jobs.reserve) throw new ApiError(501, "NOT_IMPLEMENTED", "Index jobs are not available.");
+    return jobs;
+  };
+
+  route("POST", "/api/v1/index-jobs", async ({ req }) => {
+    const body = await readJson(req); // the only await before reservation
+    const name = body.name;
+    const chunker = body.chunker ?? "ast";
+    const tag = deriveTag(name, chunker); // validates name and chunker
+    if (body.replace !== undefined && body.replace !== tag) {
+      throw new ApiError(400, "CONFIRM_MISMATCH", "replace must equal the tag being indexed.", { details: { tag } });
+    }
+    if (isProtectedTag(tag, dataset)) {
+      throw new ApiError(
+        409,
+        "PROTECTED_TAG",
+        `"${tag}" is the evaluation index and cannot be rebuilt through the API.`,
+        {
+          hint: `Re-index it from the command line: node src/cli.js index <repoPath> ${tag}`,
+          details: { tag },
+        },
+      );
+    }
+    // Synchronous: no await between these checks and the reservation.
+    if (activeAsk?.tag === tag) {
+      throw new ApiError(409, "TAG_IN_USE", `A question is being answered on "${tag}".`, { details: { tag } });
+    }
+    const manager = requireJobs();
+    const token = manager.reserve(tag); // JOB_RUNNING / ORPHAN_JOB
+
+    try {
+      const root = validateRepoPath(body.repoPath, { allowRoots });
+      const counts = await countRows(tag);
+      const exists = Boolean(registry.get(tag)) || counts.chunks > 0 || counts.graphRows > 0;
+      if (exists && body.replace !== tag) {
+        throw new ApiError(409, "TAG_EXISTS", `An index named "${tag}" already exists.`, {
+          hint: "Send replace with the tag to confirm that its rows are deleted and rebuilt.",
+          details: { tag, chunks: counts.chunks, graphRows: counts.graphRows },
+        });
+      }
+      return { status: 202, body: { job: manager.start(token, { repoPath: root, name, chunker }) } };
+    } catch (err) {
+      token.release();
+      throw err;
+    }
+  });
+
+  route("GET", "/api/v1/index-jobs", async () => ({ status: 200, body: { jobs: requireJobs().list() } }));
+
+  route("GET", "/api/v1/index-jobs/:id", async ({ params }) => ({
+    status: 200,
+    body: { job: requireJobs().get(params.id) },
+  }));
+
+  route("GET", "/api/v1/index-jobs/:id/events", async ({ params, res }) => {
+    const manager = requireJobs();
+    const job = manager.get(params.id); // 404 before the stream opens
+    const sse = openSse(res, { heartbeatMs: deps.heartbeatMs ?? 15000 });
+    // Replay the current state first so a late subscriber sees it.
+    sse.send("progress", job);
+    if (job.status !== "running") {
+      sse.send("end", job);
+      sse.close();
+      return;
+    }
+    const unsubscribe = manager.subscribe(job.id, ({ type, data }) => {
+      sse.send(type, data);
+      if (type === "end") {
+        unsubscribe();
+        sse.close();
+      }
+    });
+    sse.onDisconnect(unsubscribe);
+  });
+
+  route("DELETE", "/api/v1/index-jobs/:id", async ({ params }) => ({
+    status: 200,
+    body: { job: requireJobs().cancel(params.id), warnings: ["PARTIAL_TAG"] },
+  }));
 
   /** Match `pathname` against the table; returns the route, its params and the methods seen. */
   function match(method, pathname) {
