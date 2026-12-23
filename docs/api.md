@@ -41,3 +41,55 @@ Codes defined so far (later steps add more):
 ## Notes
 
 - A tag indexed from the CLI outside the tag rules above is not reachable through `:tag` routes (the CLI accepts any string).
+
+## Endpoints
+
+All paths are under `/api/v1`. Errors use the envelope above. `:tag` must match the tag rules (`400 BAD_TAG`). Unknown paths are `404 NOT_FOUND`; a known path with the wrong method is `405 METHOD_NOT_ALLOWED` with an `Allow` header. CORS headers are sent only for allowed origins.
+
+### `GET /health`
+
+```json
+{ "ok": true, "ollama": { "up": true, "models": { "llama3.1:8b": true, "nomic-embed-text": true } }, "supabase": { "up": true } }
+```
+
+A failing probe reports `up: false`; the endpoint itself still answers 200.
+
+### `GET /repos`
+
+`{ repos: [...] }`, one entry per registered tag: `{ tag, registered, name, chunker, repoPath, state ("ready"|"indexing"|"partial"), indexedAt, attached, chunks, graphRows, hasNaive, activeJob, protected, warnings }`. `chunks` / `graphRows` are live counts from Supabase (`null` with warning `COUNTS_UNAVAILABLE` when they cannot be read). `protected` is true for the eval tags. Warnings: `ORPHAN_JOB`, `PARTIAL_INDEX`, `COUNTS_UNAVAILABLE`.
+
+### `GET /repos/:tag`
+
+One entry as above, or `{ tag, registered: false, chunks, graphRows }` when only Supabase has the tag. `404 UNKNOWN_TAG` when neither does.
+
+### `POST /repos`
+
+Attach a repo folder to an already-indexed tag, without indexing. Body `{ tag, repoPath, replace? }`. This is how a CLI-indexed tag gets its root.
+
+- `repoPath` must be an absolute existing directory, inside `CORTEX_REPO_ROOTS` when that is set (`400 BAD_REPO_PATH`).
+- The tag must have chunks (`404 UNKNOWN_TAG`).
+- Up to 20 distinct chunk source paths are checked against the folder; any missing is `400 ROOT_MISMATCH` (`details: { checked, missing }`, first 5).
+- An existing registration is overwritten only with `replace` equal to the tag (`409 ALREADY_REGISTERED`, `400 CONFIRM_MISMATCH`); a tag being indexed is `409 TAG_IN_USE`.
+- Saved with `attached: true` and `indexedAt: null`. Response `201` with the entry.
+
+### `GET /repos/:tag/files`
+
+`{ tag, files: [repo-relative paths] }` of the files the indexer considers. Needs a registered root (`409 NO_REPO_ROOT`, with a hint to `POST /repos`). The list is cached per root for 30 s (and dropped when the root directory's mtime changes); the underlying walk is synchronous.
+
+### `GET /repos/:tag/file?path=&start=&end=`
+
+```json
+{ "path": "routes/followRoutes.js", "language": "javascript", "totalLines": 40, "startLine": 1, "endLine": 10,
+  "lines": [{ "n": 1, "text": "..." }], "stale": null, "indexedAt": null }
+```
+
+`path` is repo-relative. Without `start`/`end` the whole file is returned; a range is clamped to the file (1-based, inclusive). Only files inside the registered root that the indexer would also read are served (not in `node_modules`, `.git`, `dist`, ...; source extensions only; symlinks are resolved first and must stay inside the root): `400 BAD_PATH`, `404 NOT_FOUND`. Over 1 MB: `413 FILE_TOO_LARGE`. `stale` is `true` when the file changed after `indexedAt`, `false` when not, and `null` when `indexedAt` is unknown (tags attached with `POST /repos`).
+
+### `GET /repos/:tag/graph?symbol=<name>` or `?file=<path>`
+
+Exactly one of `symbol` / `file`. Needs no registered root.
+
+- `symbol`: `{ tag, symbol, definitions: [{ name, file, startLine, endLine }], ambiguous, callers: [{ file, line, scope }], callees: [{ name, callSites, definitions }], warnings }`
+- `file`: `{ tag, file, symbolsInFile: [{ name, file, startLine, endLine }], imports: [{ specifier, resolvedFile, external }], importers: [{ file, specifier }], warnings }`
+
+`startLine` / `endLine` are `null` when the graph row has no range. `warnings` holds `NO_GRAPH_ROWS` for an index without graph data (for example a `-naive` tag); `404 UNKNOWN_TAG` when the tag has no chunks either. Limits: the graph is name-based, so same-named functions in different files are all returned with `ambiguous: true`; importers are found by resolving relative import specifiers to real files, which is stricter than the retriever's basename matching.

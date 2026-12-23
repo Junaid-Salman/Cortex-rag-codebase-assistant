@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "test": "node --test src/eval/metrics.test.js src/chain/citations.test.js src/eval/citationCheck.test.js src/ingest/chunkCode.test.js src/lib/withRetry.test.js src/api/errors.test.js src/chain/sources.test.js src/chain/qaChain.test.js src/graph/graphQueries.test.js src/api/http.test.js src/api/guards.test.js src/api/registry.test.js",
+    "test": "node --test src/eval/metrics.test.js src/chain/citations.test.js src/eval/citationCheck.test.js src/ingest/chunkCode.test.js src/lib/withRetry.test.js src/api/errors.test.js src/chain/sources.test.js src/chain/qaChain.test.js src/graph/graphQueries.test.js src/api/http.test.js src/api/guards.test.js src/api/registry.test.js src/api/app.test.js",
     "eval": "node src/eval/runEval.js",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write ."
