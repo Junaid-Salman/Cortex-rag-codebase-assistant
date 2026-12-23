@@ -4,6 +4,7 @@ import { fileURLToPath } from "url";
 import { Agent, setGlobalDispatcher } from "undici";
 import { askQuestionDetailed } from "../chain/qaChain.js";
 import { PROMPT_VERSIONS } from "../chain/prompts.js";
+import { withRetry } from "../lib/withRetry.js";
 
 setGlobalDispatcher(new Agent({ headersTimeout: 0, bodyTimeout: 0 }));
 
@@ -32,21 +33,6 @@ function parseArgs(argv) {
   if (!PROMPT_VERSIONS.includes(opts.prompt)) throw new Error(`--prompt must be one of ${PROMPT_VERSIONS.join(", ")}`);
   opts.out ??= path.join(here, "answers", `answers-${opts.prompt}.json`);
   return opts;
-}
-
-// Supabase occasionally rejects a request transiently (e.g. PGRST303 "JWT
-// issued at future" from server-side clock skew); retry instead of losing a
-// long run.
-async function withRetry(fn, attempts = 3, delayMs = 10000) {
-  for (let i = 1; ; i++) {
-    try {
-      return await fn();
-    } catch (err) {
-      if (i >= attempts) throw err;
-      console.error(`attempt ${i} failed (${err.message}); retrying in ${delayMs / 1000}s`);
-      await new Promise((r) => setTimeout(r, delayMs));
-    }
-  }
 }
 
 async function main() {
