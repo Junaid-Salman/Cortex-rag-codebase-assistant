@@ -1,11 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import { loadRepo } from "../ingest/loadRepo.js";
 import { neighbours } from "../graph/graphQueries.js";
 import { withRetry } from "../lib/withRetry.js";
 import { isTransientSupabaseError } from "../lib/supabaseErrors.js";
+import { PROMPT_VERSIONS } from "../chain/prompts.js";
+import { serializeContext } from "../chain/sources.js";
+import { distinctFiles } from "../eval/metrics.js";
+import { analyzeAnswer } from "../eval/citationCheck.js";
 import { ApiError } from "./errors.js";
-import { readJson, sendError, sendJson } from "./http.js";
+import { openSse, readJson, sendError, sendJson, toErrorBody } from "./http.js";
 import {
   checkHostAndOrigin,
   defaultAllowedOrigins,
@@ -88,6 +93,10 @@ async function inPhase(phase, fn) {
  * @param {() => Promise<{ up: boolean, models?: Record<string, boolean> }>} deps.probeOllama
  * @param {() => Promise<{ up: boolean }>} deps.probeSupabase
  * @param {(tag: string, n: number) => Promise<string[]>} deps.sampleChunkSources distinct `metadata.source` values
+ * @param {(question: string, tag: string) => Promise<{ docs: object[], sources: object[] }>} deps.retrieveWithBreakdown
+ * @param {(opts: object) => AsyncIterable<string>} deps.streamAnswer
+ * @param {(opts: { signal: AbortSignal }) => object} deps.createAskModel per-ask model bound to the signal
+ * @param {number} [deps.heartbeatMs] SSE heartbeat interval (default 15000)
  * @param {(root: string) => Promise<string[]>} [deps.listRepoFiles]
  * @param {() => number} deps.getPort read per request, so tests can bind `:0` first
  * @param {string[]} [deps.allowedOrigins]
@@ -321,6 +330,143 @@ export function createApp(deps) {
       warnings.push("NO_GRAPH_ROWS");
     }
     return { status: 200, body: { tag, ...neighbours(rows, symbol ? { symbol } : { file }), warnings } };
+  });
+
+  // ---- ask ----
+  // One ask at a time (Ollama on CPU runs one generation). The lock is a
+  // closure variable taken synchronously, before the first `await` after the
+  // body is read, so two requests in the same tick cannot both pass.
+  let activeAsk = null;
+
+  const isAbortError = (err, signal) =>
+    signal.aborted || err?.name === "AbortError" || /\babort(ed)?\b/i.test(err?.message ?? "");
+
+  route("GET", "/api/v1/ask/status", async () => {
+    const a = activeAsk;
+    return {
+      status: 200,
+      body: { busy: Boolean(a), askId: a?.askId ?? null, tag: a?.tag ?? null, startedAt: a?.startedAt ?? null },
+    };
+  });
+
+  route("POST", "/api/v1/ask/cancel", async ({ req }) => {
+    const body = await readJson(req, { allowEmpty: true });
+    if (body.askId !== undefined && typeof body.askId !== "string") {
+      throw new ApiError(400, "BAD_REQUEST", "askId must be a string.");
+    }
+    const a = activeAsk;
+    // Only cancel the ask the caller meant: a stale id must not kill a newer ask.
+    if (!a || (body.askId !== undefined && body.askId !== a.askId)) return { status: 200, body: { cancelled: false } };
+    a.controller.abort("cancel");
+    return { status: 200, body: { cancelled: true, askId: a.askId } };
+  });
+
+  route("POST", "/api/v1/ask", async ({ req, res }) => {
+    const controller = new AbortController();
+    // Registered before the body is read. Disconnect is read from `res`
+    // (`close` while not ended): on Node 22 a POST `req` emits `close` once its
+    // body is consumed, which would cancel every ask at once.
+    res.on("close", () => {
+      if (!res.writableEnded) controller.abort("disconnect");
+    });
+
+    const body = await readJson(req); // the only await before admission
+    const tag = validateTag(body.tag);
+    const question = typeof body.question === "string" ? body.question.trim() : "";
+    if (question.length < 1 || question.length > 2000) {
+      throw new ApiError(400, "BAD_REQUEST", "question must be 1 to 2000 characters.");
+    }
+    const promptVersion = body.promptVersion ?? "cited";
+    if (!PROMPT_VERSIONS.includes(promptVersion)) {
+      throw new ApiError(400, "BAD_REQUEST", `promptVersion must be one of ${PROMPT_VERSIONS.join(", ")}.`);
+    }
+
+    // Synchronous admission: no await between these checks and taking the lock.
+    const entry = registry.get(tag);
+    if (entry?.orphan) {
+      throw new ApiError(409, "ORPHAN_JOB", `An index process for "${tag}" survived a server restart.`, {
+        hint: "Stop that process and restart the API.",
+        details: { tag, pid: entry.pid },
+      });
+    }
+    if (jobs.isTagReserved?.(tag) || entry?.state === "indexing") {
+      throw new ApiError(409, "TAG_INDEXING", `"${tag}" is being indexed; its rows are being rebuilt.`, {
+        details: { tag },
+      });
+    }
+    if (activeAsk) {
+      throw new ApiError(409, "BUSY", "Another question is being answered.", {
+        hint: "Wait for it to finish or cancel it.",
+        details: { tag: activeAsk.tag, askId: activeAsk.askId, startedAt: activeAsk.startedAt },
+      });
+    }
+    const askId = randomUUID();
+    const startedAt = new Date(now()).toISOString();
+    activeAsk = { askId, tag, startedAt, controller };
+
+    try {
+      const counts = await countRows(tag);
+      if (counts.chunks === 0) throw new ApiError(404, "UNKNOWN_TAG", `No index named "${tag}".`); // plain JSON, no stream
+      if (controller.signal.aborted) return; // client left while counting
+
+      const sse = openSse(res, { heartbeatMs: deps.heartbeatMs ?? 15000 });
+      const t0 = now();
+      const fail = (err, phase) => {
+        if (controller.signal.aborted && controller.signal.reason === "disconnect") return; // nobody to tell
+        if (isAbortError(err, controller.signal)) {
+          sse.send("error", { code: "CANCELLED", message: "The answer was cancelled.", hint: null });
+        } else {
+          sse.send("error", toErrorBody(err, { phase, secrets, log }).body);
+        }
+      };
+
+      try {
+        const { docs, sources } = await inPhase("retrieve", () =>
+          withRetry(() => deps.retrieveWithBreakdown(question, tag), {
+            delayMs: 2000,
+            ...retry,
+            shouldRetry: isTransientSupabaseError,
+          }),
+        );
+        if (controller.signal.aborted) return fail(new Error("aborted"), "retrieve");
+
+        const warnings = [];
+        if (counts.graphRows === 0) warnings.push("NO_GRAPH_ROWS");
+        if (entry?.state === "partial") warnings.push("PARTIAL_INDEX");
+        sse.send("retrieval", { askId, tag, promptVersion, sources, surfacedFiles: distinctFiles(docs), warnings });
+
+        const llm = deps.createAskModel({ signal: controller.signal });
+        let answer = "";
+        for await (const text of deps.streamAnswer({ question, docs, promptVersion, llm, signal: controller.signal })) {
+          if (controller.signal.aborted) break;
+          answer += text;
+          sse.send("token", { text });
+        }
+        if (controller.signal.aborted) return fail(new Error("aborted"), "generate");
+
+        let citationCheck = null;
+        let reason;
+        if (entry?.repoPath) {
+          try {
+            const repoFiles = await getRepoFiles(entry.repoPath);
+            citationCheck = analyzeAnswer({ answer, context: serializeContext(docs), repoFiles });
+          } catch {
+            reason = "REPO_NOT_FOUND";
+          }
+        } else {
+          reason = "NO_REPO_ROOT";
+        }
+        const seconds = Math.round((now() - t0) / 1000);
+        sse.send("done", { answer, seconds, citationCheck, ...(reason ? { reason } : {}) });
+      } catch (err) {
+        fail(err, err?.apiPhase ?? "generate");
+      } finally {
+        sse.close();
+      }
+    } finally {
+      // Every path (error, cancel, disconnect, done) frees the lock.
+      if (activeAsk?.askId === askId) activeAsk = null;
+    }
   });
 
   /** Match `pathname` against the table; returns the route, its params and the methods seen. */

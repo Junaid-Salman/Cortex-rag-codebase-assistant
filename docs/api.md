@@ -93,3 +93,28 @@ Exactly one of `symbol` / `file`. Needs no registered root.
 - `file`: `{ tag, file, symbolsInFile: [{ name, file, startLine, endLine }], imports: [{ specifier, resolvedFile, external }], importers: [{ file, specifier }], warnings }`
 
 `startLine` / `endLine` are `null` when the graph row has no range. `warnings` holds `NO_GRAPH_ROWS` for an index without graph data (for example a `-naive` tag); `404 UNKNOWN_TAG` when the tag has no chunks either. Limits: the graph is name-based, so same-named functions in different files are all returned with `ambiguous: true`; importers are found by resolving relative import specifiers to real files, which is stricter than the retriever's basename matching.
+
+### `POST /ask`
+
+Ask a question; the answer is streamed as Server-Sent Events. Body `{ tag, question, promptVersion? }` (`question` 1-2000 characters; `promptVersion` `cited` (default) or `legacy`). Read the response with `fetch` and a stream reader (not `EventSource`: an automatic reconnect would restart a generation that can take minutes).
+
+Before the stream opens, errors are plain JSON envelopes: `400 BAD_TAG` / `BAD_REQUEST`, `404 UNKNOWN_TAG`, `409 BUSY` (one ask at a time; `details: { tag, askId, startedAt }`), `409 TAG_INDEXING` (the tag's rows are being rebuilt), `409 ORPHAN_JOB`.
+
+Events, in order:
+
+| Event | Data |
+| --- | --- |
+| `retrieval` | `{ askId, tag, promptVersion, sources, surfacedFiles, warnings }`. `sources[]`: `{ rank, source, startLine, endLine, location, files, surfacedFiles, retrievers: ["vector"\|"graph"], vectorRank, graphRank, kind: "chunk"\|"graph", preview, text }`. `warnings`: `NO_GRAPH_ROWS` (index has no graph rows), `PARTIAL_INDEX` (interrupted or cancelled index). Keep `askId` to cancel. |
+| `token` | `{ text }`, repeated |
+| `done` | `{ answer, seconds, citationCheck, reason? }`. `citationCheck` is the saved-answer citation analysis (`files`, `nonexistentFiles`, `ungroundedFiles`, `lineCites`, `invalidLineCites`, ...); `null` with `reason: "NO_REPO_ROOT"` when no folder is registered for the tag (or `"REPO_NOT_FOUND"`). |
+| `error` | `{ code, message, hint, details? }` (the envelope's inner object), e.g. `OLLAMA_UNAVAILABLE`, `MODEL_MISSING`, `SUPABASE_UNAVAILABLE`, `CANCELLED`. Ends the stream. |
+
+Comment lines `: ping` arrive every 15 s while the model is silent (prompt evaluation on CPU can take minutes). Closing the connection cancels the ask: the server aborts the Ollama request itself. Transient Supabase `PGRST303` rejections are retried during retrieval, never after the first token.
+
+### `GET /ask/status`
+
+`{ busy, askId, tag, startedAt }` (`null`s when idle).
+
+### `POST /ask/cancel`
+
+Body optional: empty or `{}` cancels the running ask; `{ askId }` cancels it only if that is the running ask. Response `{ cancelled: true, askId }` or `{ cancelled: false }` (idle or other id). The cancelled stream ends with an `error` event `{ code: "CANCELLED" }`.

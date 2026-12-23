@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { createApp, createRepoFileCache } from "./app.js";
 import { createRegistry } from "./registry.js";
+import { Document } from "@langchain/core/documents";
 import { ApiError } from "./errors.js";
 
 const FAKE_KEY = "sbp-fake-service-key-123456";
@@ -25,6 +26,43 @@ before(() => {
   fs.writeFileSync(path.join(other, "unrelated.js"), "nothing\n");
 });
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+const DOC_A = new Document({
+  pageContent: "const x = 1;",
+  metadata: { source: "app.js", startLine: 1, endLine: 2, location: " (lines 1-2)" },
+});
+const DOC_GRAPH = new Document({
+  pageContent: "graph doc",
+  metadata: { source: "routes/followRoutes.js", files: ["routes/followRoutes.js", "app.js"], location: "" },
+});
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Fake generator: yields tokens with a delay and throws an AbortError when the signal aborts, like LangChain. */
+function makeStream({ tokens = ["Hello", " world"], delayMs = 0, seen = {} } = {}) {
+  return async function* ({ signal }) {
+    seen.started = true;
+    for (const t of tokens) {
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, delayMs);
+        signal.addEventListener(
+          "abort",
+          () => {
+            clearTimeout(timer);
+            resolve();
+          },
+          { once: true },
+        );
+      });
+      if (signal.aborted) {
+        seen.aborted = true;
+        throw Object.assign(new Error("This operation was aborted"), { name: "AbortError" });
+      }
+      yield t;
+    }
+  };
+}
+const defaultStream = makeStream();
 
 const GRAPH_ROWS = [
   { kind: "function", name: "protect", file: "app.js", start_line: 1, end_line: 2 },
@@ -50,6 +88,15 @@ async function withApp(over, fn) {
     listRepoFiles: async () => (calls.listRepoFiles++, ["app.js", "routes/followRoutes.js"]),
     getPort: () => server.address().port,
     secrets: [FAKE_KEY, FAKE_URL],
+    retrieveWithBreakdown: async () => ({
+      docs: [DOC_A, DOC_GRAPH],
+      sources: [
+        { rank: 1, source: "app.js", retrievers: ["vector"] },
+        { rank: 2, source: "routes/followRoutes.js", retrievers: ["graph"] },
+      ],
+    }),
+    streamAnswer: defaultStream,
+    createAskModel: () => ({}),
     retry: { sleep: async () => {}, delayMs: 0 },
     log: () => {},
     ...over,
@@ -394,4 +441,277 @@ test("no secret leaks: key and URL never appear in any response, including error
       }
     },
   );
+});
+
+// ---- POST /ask ----
+
+/** Read an SSE response into events as they arrive; `waitFor(name)` resolves with that event's data. */
+function sseReader(response) {
+  const events = [];
+  const waiters = [];
+  let raw = "";
+  const decoder = new TextDecoder();
+  const done = (async () => {
+    try {
+      for await (const chunk of response.body) {
+        raw += decoder.decode(chunk, { stream: true });
+        let i;
+        while ((i = raw.indexOf("\n\n")) !== -1) {
+          const block = raw.slice(0, i);
+          raw = raw.slice(i + 2);
+          const m = /^event: (.+)\ndata: (.*)$/s.exec(block);
+          if (!m) continue;
+          const ev = { event: m[1], data: JSON.parse(m[2]) };
+          events.push(ev);
+          waiters.filter((w) => w.name === ev.event).forEach((w) => w.resolve(ev.data));
+        }
+      }
+    } catch {
+      // aborted by the test
+    }
+  })();
+  return {
+    events,
+    done,
+    waitFor: (name) => {
+      const hit = events.find((e) => e.event === name);
+      if (hit) return Promise.resolve(hit.data);
+      return new Promise((resolve) => waiters.push({ name, resolve }));
+    },
+  };
+}
+
+const ask = (base, body, extra = {}) =>
+  post(`${base}/ask`, { tag: "shop", question: "What does protect do?", ...body }, extra);
+const status = async (base) => await (await fetch(`${base}/ask/status`)).json();
+async function waitIdle(base, ms = 1000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (!(await status(base)).busy) return true;
+    await sleep(10);
+  }
+  return false;
+}
+
+test("ask streams retrieval -> token* -> done; done.answer is the tokens joined", async () => {
+  await withApp({}, async ({ base }) => {
+    const r = await ask(base, {});
+    assert.match(r.headers.get("content-type"), /text\/event-stream/);
+    const sse = sseReader(r);
+    await sse.done;
+    assert.deepEqual(
+      sse.events.map((e) => e.event),
+      ["retrieval", "token", "token", "done"],
+    );
+    const [ret, , , done] = sse.events.map((e) => e.data);
+    assert.equal(ret.tag, "shop");
+    assert.equal(ret.promptVersion, "cited");
+    assert.equal(ret.sources.length, 2);
+    assert.deepEqual(ret.surfacedFiles, ["app.js", "routes/followRoutes.js"]);
+    assert.ok(ret.askId);
+    assert.equal(done.answer, "Hello world");
+    assert.equal(done.citationCheck, null);
+    assert.equal(done.reason, "NO_REPO_ROOT");
+    assert.equal((await status(base)).busy, false);
+  });
+});
+
+test("ask sends heartbeat while the model is silent", async () => {
+  await withApp({ heartbeatMs: 20, streamAnswer: makeStream({ delayMs: 200, tokens: ["x"] }) }, async ({ base }) => {
+    const text = await (await ask(base, {})).text();
+    assert.match(text, /: ping\n\n/);
+    assert.match(text, /event: done/);
+  });
+});
+
+test("client abort after retrieval: generator sees the signal within 1s and the next ask is accepted", async () => {
+  const seen = {};
+  await withApp({ streamAnswer: makeStream({ delayMs: 5000, seen }) }, async ({ base }) => {
+    const ac = new AbortController();
+    const r = await ask(base, {}, { signal: ac.signal });
+    const sse = sseReader(r);
+    await sse.waitFor("retrieval");
+    assert.equal((await status(base)).busy, true);
+    ac.abort();
+    const end = Date.now() + 1000;
+    while (!seen.aborted && Date.now() < end) await sleep(10);
+    assert.equal(seen.aborted, true);
+    assert.equal(await waitIdle(base), true);
+    const next = await ask(base, {}, {});
+    assert.equal(next.status, 200); // not 409 BUSY
+    await next.body.cancel();
+  });
+});
+
+test("a non-aborted ask is NOT cancelled early (Node 22 req 'close' trap)", async () => {
+  const seen = {};
+  await withApp({ streamAnswer: makeStream({ tokens: ["a", "b", "c"], delayMs: 300, seen }) }, async ({ base }) => {
+    const sse = sseReader(await ask(base, {}));
+    await sse.done;
+    assert.equal(seen.aborted, undefined);
+    assert.equal(sse.events.at(-1).event, "done");
+    assert.equal(sse.events.at(-1).data.answer, "abc");
+  });
+});
+
+test("two POST /ask in the same tick: one stream, one 409 BUSY", async () => {
+  await withApp({ streamAnswer: makeStream({ delayMs: 150 }) }, async ({ base }) => {
+    const [a, b] = await Promise.all([ask(base, {}), ask(base, {})]);
+    const streams = [a, b].filter((r) => r.status === 200);
+    const busy = [a, b].filter((r) => r.status === 409);
+    assert.equal(streams.length, 1);
+    assert.equal(busy.length, 1);
+    const body = await busy[0].json();
+    assert.equal(body.error.code, "BUSY");
+    assert.equal(body.error.details.tag, "shop");
+    assert.ok(body.error.details.askId);
+    await sseReader(streams[0]).done;
+    assert.equal(await waitIdle(base), true);
+  });
+});
+
+test("POST /ask/cancel from a second client: matching id cancels, other id does not, idle is false", async () => {
+  await withApp({ streamAnswer: makeStream({ delayMs: 400, tokens: ["a", "b"] }) }, async ({ base }) => {
+    const cancel = (body) => post(`${base}/ask/cancel`, body).then((r) => r.json());
+    assert.deepEqual(await cancel({}), { cancelled: false }); // idle
+
+    // Non-matching askId leaves the ask running.
+    let sse = sseReader(await ask(base, {}));
+    const { askId } = await sse.waitFor("retrieval");
+    assert.deepEqual(await cancel({ askId: "someone-else" }), { cancelled: false });
+    await sse.done;
+    assert.equal(sse.events.at(-1).event, "done");
+
+    // Matching askId cancels; the stream ends with CANCELLED and the lock is freed.
+    sse = sseReader(await ask(base, {}));
+    const id = (await sse.waitFor("retrieval")).askId;
+    assert.deepEqual(await cancel({ askId: id }), { cancelled: true, askId: id });
+    await sse.done;
+    assert.equal(sse.events.at(-1).event, "error");
+    assert.equal(sse.events.at(-1).data.code, "CANCELLED");
+    assert.equal(await waitIdle(base), true);
+    assert.ok(askId);
+
+    // An empty body (no content-type) cancels the running ask.
+    sse = sseReader(await ask(base, {}));
+    await sse.waitFor("retrieval");
+    const empty = await (await fetch(`${base}/ask/cancel`, { method: "POST" })).json();
+    assert.equal(empty.cancelled, true);
+    await sse.done;
+    assert.equal(sse.events.at(-1).data.code, "CANCELLED");
+  });
+});
+
+test("ask retries a transient PGRST303 during retrieval", async () => {
+  let n = 0;
+  await withApp(
+    {
+      retrieveWithBreakdown: async () => {
+        if (++n < 3) throw new Error("Error searching for documents: PGRST303 JWT issued at future null");
+        return { docs: [DOC_A], sources: [] };
+      },
+    },
+    async ({ base }) => {
+      const sse = sseReader(await ask(base, {}));
+      await sse.done;
+      assert.equal(sse.events.at(-1).event, "done");
+      assert.equal(n, 3);
+    },
+  );
+});
+
+test("Ollama down during generation -> SSE error OLLAMA_UNAVAILABLE and the lock is freed", async () => {
+  // eslint-disable-next-line require-yield -- fails before the first token, like a refused connection
+  const down = async function* () {
+    throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } });
+  };
+  await withApp({ streamAnswer: down }, async ({ base }) => {
+    const sse = sseReader(await ask(base, {}));
+    await sse.done;
+    const last = sse.events.at(-1);
+    assert.equal(last.event, "error");
+    assert.equal(last.data.code, "OLLAMA_UNAVAILABLE");
+    assert.deepEqual(Object.keys(last.data).sort(), ["code", "hint", "message"]);
+    assert.equal(await waitIdle(base), true);
+  });
+});
+
+test("retrieval failure after the stream opened -> SSE error, not a hung stream", async () => {
+  await withApp(
+    {
+      retrieveWithBreakdown: async () => {
+        throw new TypeError("fetch failed");
+      },
+    },
+    async ({ base }) => {
+      const sse = sseReader(await ask(base, {}));
+      await sse.done;
+      assert.equal(sse.events.at(-1).data.code, "OLLAMA_UNAVAILABLE");
+    },
+  );
+});
+
+test("UNKNOWN_TAG is plain JSON 404 before any stream, and the lock is free afterwards", async () => {
+  await withApp({}, async ({ base }) => {
+    const r = await ask(base, { tag: "ghost" });
+    assert.equal(r.status, 404);
+    assert.match(r.headers.get("content-type"), /application\/json/);
+    assert.equal((await r.json()).error.code, "UNKNOWN_TAG");
+    assert.equal((await status(base)).busy, false);
+  });
+});
+
+test("ask validation: bad tag, empty and long question, bad promptVersion", async () => {
+  await withApp({}, async ({ base }) => {
+    const code = async (body) => (await (await ask(base, body)).json()).error.code;
+    assert.equal(await code({ tag: "Bad Tag" }), "BAD_TAG");
+    assert.equal(await code({ question: "  " }), "BAD_REQUEST");
+    assert.equal(await code({ question: "x".repeat(2001) }), "BAD_REQUEST");
+    assert.equal(await code({ promptVersion: "nope" }), "BAD_REQUEST");
+    assert.equal((await status(base)).busy, false);
+  });
+});
+
+test("warnings: NO_GRAPH_ROWS on a naive tag, PARTIAL_INDEX on a partial tag", async () => {
+  await withApp({}, async ({ base, registry }) => {
+    registry.upsert("shop", { state: "partial", repoPath: null });
+    let sse = sseReader(await ask(base, { tag: "shop-naive" }));
+    await sse.done;
+    assert.deepEqual(sse.events[0].data.warnings, ["NO_GRAPH_ROWS"]);
+    sse = sseReader(await ask(base, {}));
+    await sse.done;
+    assert.deepEqual(sse.events[0].data.warnings, ["PARTIAL_INDEX"]);
+  });
+});
+
+test("ask on a tag being indexed -> 409 TAG_INDEXING; orphaned index -> 409 ORPHAN_JOB", async () => {
+  await withApp({ jobs: { isTagReserved: (t) => t === "shop" } }, async ({ base }) => {
+    const r = await ask(base, {});
+    assert.equal(r.status, 409);
+    assert.equal((await r.json()).error.code, "TAG_INDEXING");
+    assert.equal((await status(base)).busy, false);
+  });
+  await withApp({}, async ({ base, registry }) => {
+    registry.upsert("shop", { state: "indexing", pid: 7 });
+    registry.recoverOnBoot({ isAlive: () => true });
+    const r = await ask(base, {});
+    assert.equal(r.status, 409);
+    const body = await r.json();
+    assert.equal(body.error.code, "ORPHAN_JOB");
+    assert.equal(body.error.details.pid, 7);
+  });
+});
+
+test("done.citationCheck marks a correctly cited repo-relative file as grounded", async () => {
+  await withApp({ streamAnswer: makeStream({ tokens: ["See app.js (lines 1-2)."] }) }, async ({ base, registry }) => {
+    registry.upsert("shop", { repoPath: repo, attached: true });
+    const sse = sseReader(await ask(base, {}));
+    await sse.done;
+    const { citationCheck } = sse.events.at(-1).data;
+    assert.equal(citationCheck.files.length, 1);
+    assert.equal(citationCheck.files[0].resolved, "app.js");
+    assert.equal(citationCheck.files[0].grounded, true);
+    assert.deepEqual(citationCheck.nonexistentFiles, []);
+    assert.equal(citationCheck.invalidLineCites.length, 0);
+  });
 });
