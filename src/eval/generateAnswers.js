@@ -4,6 +4,7 @@ import { fileURLToPath } from "url";
 import { Agent, setGlobalDispatcher } from "undici";
 import { askQuestionDetailed } from "../chain/qaChain.js";
 import { PROMPT_VERSIONS } from "../chain/prompts.js";
+import { serializeContext } from "../chain/sources.js";
 import { withRetry } from "../lib/withRetry.js";
 
 setGlobalDispatcher(new Agent({ headersTimeout: 0, bodyTimeout: 0 }));
@@ -65,13 +66,7 @@ async function main() {
       expectedFiles: item.expectedFiles,
       seconds,
       answer,
-      context: context.map((d) => ({
-        source: d.metadata.source,
-        startLine: d.metadata.startLine ?? null,
-        endLine: d.metadata.endLine ?? null,
-        files: d.metadata.files ?? null,
-        text: d.pageContent,
-      })),
+      context: serializeContext(context),
     });
     fs.writeFileSync(opts.out, JSON.stringify(saved, null, 2));
     console.error(`done ${id} (${seconds}s) -> ${opts.out}`);
