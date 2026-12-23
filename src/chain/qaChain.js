@@ -86,7 +86,6 @@ export async function retrieveWithBreakdown(
  *
  * @param {{ question: string, docs: import("@langchain/core/documents").Document[], promptVersion?: "legacy" | "cited", llm: import("@langchain/core/language_models/chat_models").BaseChatModel, signal?: AbortSignal }} options
  * Stops early when `signal` aborts (LangChain then throws an abort error; callers map it to CANCELLED).
- * Stops early when `signal` aborts (LangChain then throws an abort error; callers map it to CANCELLED).
  * @returns {AsyncGenerator<string>}
  */
 export async function* streamAnswer({ question, docs, promptVersion = "cited", llm, signal }) {

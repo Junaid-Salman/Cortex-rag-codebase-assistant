@@ -1,3 +1,7 @@
+import { fullText, isTransientSupabaseError } from "../lib/supabaseErrors.js";
+
+export { isTransientSupabaseError };
+
 /**
  * Error classification for the API. The real errors are plain strings with no
  * host in them (`Error searching for documents: <code> <message> <details>` from
@@ -24,25 +28,10 @@ export class ApiError extends Error {
   }
 }
 
-const TRANSIENT_RE = /PGRST303|JWT issued at future/i;
 const SUPABASE_PREFIX_RE = /^(Error searching for documents:|GraphRetriever: failed to fetch graph rows:)/;
 const NETWORK_RE = /fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|UND_ERR|network|socket hang up/i;
 const SERVER_ERROR_RE = /\b5\d\d\b|bad gateway|service unavailable|gateway time-?out/i;
 const MODEL_MISSING_RE = /model\s+["']?([^"'\s]+)["']?\s+not found/i;
-
-/** Message plus the nested `cause` chain (undici puts the real code on `cause`). */
-function fullText(err) {
-  const parts = [];
-  for (let e = err, i = 0; e && i < 4; e = e.cause, i++) {
-    parts.push(e.message ?? String(e), e.code ?? "");
-  }
-  return parts.filter(Boolean).join(" ");
-}
-
-/** True for the transient Supabase rejection (clock skew) that is worth retrying. */
-export function isTransientSupabaseError(err) {
-  return TRANSIENT_RE.test(fullText(err ?? ""));
-}
 
 /**
  * Remove anything that must never reach a client: configured secret values
@@ -82,7 +71,7 @@ export function classifyError(err, { phase, secrets = [], log = console.error } 
   const text = fullText(err);
   const message = err?.message ?? String(err);
 
-  if (TRANSIENT_RE.test(text)) {
+  if (isTransientSupabaseError(err)) {
     return make(503, "SUPABASE_TRANSIENT", "Supabase rejected the request temporarily.", "Retry in a few seconds.");
   }
 
