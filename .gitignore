@@ -4,3 +4,6 @@ CLAUDE.md
 
 # Claude working files (local only)
 .claude/
+
+# Local API registry (tag -> repo root), Phase 5A
+.cortex/
