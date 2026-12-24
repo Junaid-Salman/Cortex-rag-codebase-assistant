@@ -306,7 +306,7 @@ cortex/
 - [x] **v1** AST-aware chunking, with a [comparison against character splitting](docs/phase2-chunking-comparison.md)
 - [x] **v2** hybrid retrieval: vector search plus a code call/import graph ([write-up](docs/phase3-hybrid-retrieval.md))
 - [x] **v3** evaluation harness, line-range citations and a hallucination review ([results](docs/phase4-eval-results.md))
-- [ ] **Phase 5A** ESLint + Prettier and a local HTTP/SSE API (`npm run api`, [contract](docs/api.md)); built, awaiting owner sign-off
+- [x] **Phase 5A** ESLint + Prettier and a local HTTP/SSE API (`npm run api`, [contract](docs/api.md))
 - [ ] **Phase 5B/5C:** onboarding web portal (repo manager, streamed cited chat, code viewer, graph panel) and an
   eval "Lab" tab on top of that API
 - [ ] Demo recording; second repo to demonstrate multi-repo filtering and give the evaluation a harder corpus
