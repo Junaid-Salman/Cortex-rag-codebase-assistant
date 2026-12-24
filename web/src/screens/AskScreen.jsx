@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import AnsweredCard from "../components/AnsweredCard.jsx";
 import CodeViewer from "../components/CodeViewer.jsx";
 import FileList from "../components/FileList.jsx";
+import GraphPanel from "../components/GraphPanel.jsx";
 import Button from "../components/Button.jsx";
 import Composer from "../components/Composer.jsx";
 import { PlusIcon } from "../components/icons/index.js";
@@ -10,6 +11,7 @@ import StateCard from "../components/StateCard.jsx";
 import StatusBanner from "../components/StatusBanner.jsx";
 import Suggestions from "../components/Suggestions.jsx";
 import UserBubble from "../components/UserBubble.jsx";
+import { buildChips } from "../lib/citations.js";
 import { useHashRoute } from "../lib/useHashRoute.js";
 import { useAsk } from "../state/useAsk.js";
 import { useHealth } from "../state/useHealth.js";
@@ -25,10 +27,10 @@ const STARTERS = [
 
 /**
  * The Ask screen: chat column (history, the live answer, composer) plus the code viewer and graph panel columns.
- * Those two are placeholders until Steps 6-7; chips and source rows already report a selection through `onOpen`.
+ * Chips and source rows report a selection (`pick`), which drives both side columns.
  */
 export default function AskScreen() {
-  const { loaded, readyRepos, selectedTag, selectedRepo } = useRepos();
+  const { loaded, repos, readyRepos, selectedTag, selectedRepo, selectTag } = useRepos();
   const ask = useAsk();
   const { state } = ask;
   const health = useHealth();
@@ -37,7 +39,7 @@ export default function AskScreen() {
   const [draft, setDraft] = useState("");
   const [promptVersion, setPromptVersion] = useState("cited");
   const [selection, setSelection] = useState(null);
-  const [symbol, setSymbol] = useState(null); // the function the graph panel should show (Step 7)
+  const [symbolFocus, setSymbolFocus] = useState(null); // a function picked by name (viewer button or graph row)
   // `#/ask?files` (the Repos "Files" action, Step 8) opens the viewer column as a file list.
   const [browsing, setBrowsing] = useState(() => window.location.hash.includes("files"));
   const [checked, setChecked] = useState(false);
@@ -77,6 +79,7 @@ export default function AskScreen() {
 
   const pick = (next) => {
     setSelection(next);
+    setSymbolFocus(null);
     setBrowsing(false);
   };
   const submit = (text = draft) => {
@@ -112,6 +115,20 @@ export default function AskScreen() {
 
   const indexing =
     selectedRepo?.state === "indexing" || (state.status === "error" && state.error?.code === "TAG_INDEXING");
+  // What the graph panel shows: a function picked by name, else the function around the opened lines, else the
+  // function of the latest answer's first source.
+  const latest = history.at(-1);
+  const firstSource = latest ? buildChips({ citationCheck: latest.citationCheck, sources: latest.sources })[0] : null;
+  const graphFocus =
+    symbolFocus ??
+    (selection
+      ? { file: selection.file, line: selection.start }
+      : firstSource
+        ? { file: firstSource.file, line: firstSource.start }
+        : null);
+  // A naive index has no graph; offer its AST twin when that tag exists and is ready.
+  const twinTag = tag.endsWith("-naive") ? tag.slice(0, -"-naive".length) : null;
+  const astTwin = twinTag && repos.some((r) => r.tag === twinTag && r.state === "ready") ? twinTag : null;
   const suggestions = graphSuggestion ? [...STARTERS, graphSuggestion] : STARTERS;
   const busyElsewhere = ask.otherAsk && !ask.isAnswering && state.status === "idle";
 
@@ -174,18 +191,21 @@ export default function AskScreen() {
           <CodeViewer
             tag={tag}
             selection={selection}
-            onSymbolSelect={setSymbol}
+            onSymbolSelect={(name) => setSymbolFocus({ symbol: name })}
             onAttach={() => navigate("repos")}
             onBrowse={() => setBrowsing(true)}
           />
         )}
       </section>
       <section className={styles.graph} aria-label="Graph panel">
-        {symbol ? (
-          <p className={styles.placeholder} data-testid="symbol">
-            {symbol}
-          </p>
-        ) : null}
+        <GraphPanel
+          tag={tag}
+          focus={graphFocus}
+          twin={astTwin}
+          onOpen={pick}
+          onSymbol={(name) => setSymbolFocus({ symbol: name })}
+          onSwitch={selectTag}
+        />
       </section>
     </div>
   );

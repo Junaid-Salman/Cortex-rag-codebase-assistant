@@ -1,0 +1,37 @@
+.card {
+  display: block;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-12);
+  background: var(--surface);
+}
+
+.edge {
+  stroke: var(--border);
+  stroke-width: 2;
+}
+
+.center {
+  fill: var(--accent);
+}
+
+.caller {
+  fill: var(--primary);
+}
+
+.callee {
+  fill: var(--surface);
+  stroke: var(--primary);
+  stroke-width: 2;
+}
+
+.label,
+.centerLabel {
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+  fill: var(--text-muted);
+}
+
+.centerLabel {
+  fill: var(--accent-text);
+}

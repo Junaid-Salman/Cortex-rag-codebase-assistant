@@ -48,6 +48,8 @@
 }
 
 .graph {
+  min-height: 0;
+  overflow-y: auto;
   padding: var(--space-20);
   background: var(--bg);
   border-left: 1px solid var(--border);

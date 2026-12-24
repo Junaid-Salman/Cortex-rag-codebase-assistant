@@ -478,3 +478,34 @@ test("the file browser (#/ask?files) lists files and picking one opens it in the
   assert.ok(within(viewer).getByText("whole file"));
   assert.equal(within(viewer).queryByRole("searchbox"), null);
 });
+
+test("opening a citation drives the graph panel; a function button in the viewer sets the symbol directly", async () => {
+  const api = scripted([READY("t")], {
+    "/api/v1/repos/t/file?path=middleware%2Fauth.js": () => json(fileBody("middleware/auth.js")),
+    "/api/v1/repos/t/graph?file=middleware%2Fauth.js": () =>
+      json({
+        symbolsInFile: [{ name: "protect", file: "middleware/auth.js", startLine: 3, endLine: 18 }],
+        imports: [],
+        importers: [],
+        warnings: [],
+      }),
+    "/api/v1/repos/t/graph?symbol=protect": () =>
+      json({
+        symbol: "protect",
+        definitions: [{ name: "protect", file: "middleware/auth.js", startLine: 3, endLine: 18 }],
+        ambiguous: false,
+        callers: [{ file: "routes/post.js", line: 9, scope: "r" }],
+        callees: [],
+        warnings: [],
+      }),
+  });
+  await mount();
+  await ask("q");
+  await api.send("retrieval", RETRIEVAL);
+  await api.send("done", { answer: "see auth.js", seconds: 5, citationCheck: GOOD_CHECK });
+  fireEvent.click(screen.getByRole("button", { name: "auth.js:3-18" }));
+  await flush();
+  const graph = screen.getByRole("region", { name: "Graph panel" });
+  assert.ok(within(graph).getByRole("heading", { name: "protect" }));
+  assert.ok(within(graph).getByRole("button", { name: /routes\/post\.js/ }));
+});
