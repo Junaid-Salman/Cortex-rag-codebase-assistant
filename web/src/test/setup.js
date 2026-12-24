@@ -5,4 +5,5 @@ import { cleanup } from "@testing-library/react";
 afterEach(cleanup);
 
 // jsdom has no scrollIntoView; components call it to reveal cited lines and the newest message.
-Element.prototype.scrollIntoView = () => {};
+// Pure-logic test files opt into the node environment, where there is no DOM at all.
+if (typeof Element !== "undefined") Element.prototype.scrollIntoView = () => {};
