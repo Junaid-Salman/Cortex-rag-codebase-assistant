@@ -75,7 +75,11 @@ test("a cited chunk resolves to the symbol whose range contains its first line",
   assert.ok(calls.some((u) => u.includes("graph?file=middleware%2Fauth.js")));
   assert.ok(calls.some((u) => u.includes("graph?symbol=protect")));
   assert.ok(screen.getByRole("heading", { name: "protect" }));
-  assert.ok(screen.getByText("function · middleware/auth.js:3-18"));
+  // S0-7: basename + range (never the whole path), full path in the tooltip, range kept in one piece.
+  const subtitle = screen.getByTitle("middleware/auth.js");
+  assert.equal(subtitle.textContent.replace(/\u00a0/g, " "), "function · auth.js:3-18");
+  assert.equal(within(subtitle).getByText("auth.js").textContent, "auth.js");
+  assert.equal(within(subtitle).getByText(":3-18").textContent, ":3-18");
 });
 
 test("no containing symbol (or no line) falls back to the file view", async () => {

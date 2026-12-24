@@ -247,9 +247,16 @@ export default function GraphPanel({ tag, focus, twin = null, onOpen, onSymbol, 
             {symbol}
           </span>
         </h2>
-        <p className={styles.subtitle}>
-          {first ? `function · ${first.file}${range(first)}` : "not defined in this index"}
-        </p>
+        {first ? (
+          // Basename + range on one line (Figma); the full path is the tooltip. The name ellipsizes, the range never wraps.
+          <p className={styles.subtitle} title={first.file}>
+            <span>function ·&nbsp;</span>
+            <span className={styles.where}>{first.file.split("/").pop()}</span>
+            <span className={styles.range}>{range(first)}</span>
+          </p>
+        ) : (
+          <p className={styles.subtitle}>not defined in this index</p>
+        )}
       </header>
       {graph.ambiguous && defs.length > 1 ? (
         <StatusBanner tone="warning" icon="alert" title={`${defs.length} functions are called ${symbol}`}>
