@@ -103,6 +103,14 @@ test("a stream that ends mid-event drops the partial event", async () => {
   assert.deepEqual(noBlank.events, []);
 });
 
+test("a stream that ends on a dangling partial character still delivers the complete events before it", async () => {
+  const complete = enc.encode('event: token\ndata: {"text":"😀"}\n\n');
+  const smiley = enc.encode("😀");
+  // Complete event, then only the first two bytes of a four-byte character, then the stream ends.
+  const { events } = await collect(streamOf([complete.slice(0, 30), complete.slice(30), smiley.slice(0, 2)]));
+  assert.deepEqual(events, [["token", { text: "😀" }]]);
+});
+
 test("malformed data reports parse-error and the stream continues", async () => {
   const { events } = await collect(
     streamOf([enc.encode('event: token\ndata: {oops\n\nevent: token\ndata: {"text":"b"}\n\n')]),

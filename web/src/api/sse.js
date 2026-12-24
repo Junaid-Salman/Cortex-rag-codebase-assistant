@@ -80,6 +80,7 @@ export async function readSse(response, { onEvent, onActivity, signal }) {
       }
       if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
       if (chunk.done) {
+        buffer += decoder.decode(); // flush: a dangling partial character becomes U+FFFD in a frame we drop anyway
         // A \r held back as "maybe half a \r\n" is a real terminator now that no \n can follow.
         if (buffer.endsWith("\r")) {
           buffer += "\n";
