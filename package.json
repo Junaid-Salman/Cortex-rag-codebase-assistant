@@ -7,7 +7,11 @@
     "eval": "node src/eval/runEval.js",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "api": "node src/api/server.js"
+    "api": "node src/api/server.js",
+    "web": "npm --prefix web run dev",
+    "web:preview": "npm --prefix web run build && npm --prefix web run preview",
+    "test:web": "npm --prefix web test",
+    "build:web": "npm --prefix web run build"
   },
   "keywords": [],
   "author": "",
@@ -31,6 +35,8 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.15.1",
     "prettier": "^3.10.3"
   }
