@@ -12,8 +12,10 @@ import StatusBanner from "../components/StatusBanner.jsx";
 import Suggestions from "../components/Suggestions.jsx";
 import UserBubble from "../components/UserBubble.jsx";
 import { buildChips } from "../lib/citations.js";
+import { jobSteps } from "../lib/jobStages.js";
 import { useHashRoute } from "../lib/useHashRoute.js";
 import { useAsk } from "../state/useAsk.js";
+import { useJobs } from "../state/useJobs.js";
 import { useHealth } from "../state/useHealth.js";
 import { useRepos } from "../state/useRepos.js";
 import styles from "./AskScreen.module.css";
@@ -34,6 +36,7 @@ export default function AskScreen() {
   const ask = useAsk();
   const { state } = ask;
   const health = useHealth();
+  const jobs = useJobs();
   const [, navigate] = useHashRoute();
 
   const [draft, setDraft] = useState("");
@@ -171,7 +174,9 @@ export default function AskScreen() {
           </StatusBanner>
         ) : null}
         {indexing ? (
-          <StatusBanner tone="warning" icon="clock" title={`${tag} is being indexed — you can ask once it finishes`} />
+          <StatusBanner tone="warning" icon="clock" title={`${tag} is being indexed — you can ask once it finishes`}>
+            {jobs.running && jobs.job.tag === tag ? <p>{jobSteps(jobs.job).label}</p> : null}
+          </StatusBanner>
         ) : (
           <Composer
             tag={tag}

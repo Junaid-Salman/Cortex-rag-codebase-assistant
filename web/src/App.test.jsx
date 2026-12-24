@@ -45,7 +45,7 @@ test("with no ready repo the default route is Repos and the top bar says Reposit
   stubApi({ repos: [] });
   render(<App />);
   await flush();
-  assert.ok(screen.getByText("Repos screen"));
+  assert.ok(screen.getByRole("heading", { name: "Your indexed code" }));
   assert.ok(screen.getByRole("heading", { name: "Repositories" }));
   assert.equal(screen.getByRole("link", { name: "Repos" }).getAttribute("aria-current"), "page");
 });
@@ -55,7 +55,7 @@ test("the hash picks the route and aria-current follows it", async () => {
   window.location.hash = "#/repos";
   render(<App />);
   await flush();
-  assert.ok(screen.getByText("Repos screen"));
+  assert.ok(screen.getByRole("heading", { name: "Your indexed code" }));
   await goto("#/ask");
   assert.ok(screen.getByRole("region", { name: "Conversation" }));
   assert.equal(screen.getByRole("link", { name: "Ask" }).getAttribute("aria-current"), "page");
@@ -92,7 +92,7 @@ test("switching routes mid-stream keeps AskProvider mounted: tokens keep arrivin
   assert.equal(screen.getByTestId("ask-status").textContent, "streaming");
 
   await goto("#/repos");
-  assert.ok(screen.getByText("Repos screen"));
+  assert.ok(screen.getByRole("heading", { name: "Your indexed code" }));
   await act(async () => stream("token", { text: " two" }));
   assert.equal(holder.current.state.answer, "one two");
   assert.equal(signal.aborted, false);

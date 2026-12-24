@@ -3,6 +3,7 @@ import TopBar from "./components/TopBar.jsx";
 import { useHashRoute } from "./lib/useHashRoute.js";
 import { useRepos } from "./state/useRepos.js";
 import AskScreen from "./screens/AskScreen.jsx";
+import ReposScreen from "./screens/ReposScreen.jsx";
 import styles from "./Shell.module.css";
 
 /**
@@ -20,7 +21,7 @@ export default function Shell() {
       <div className={styles.column}>
         <TopBar route={route} />
         <main className={styles.main} data-route={route}>
-          {route === "ask" ? <AskScreen /> : <p className={styles.todo}>Repos screen</p>}
+          {route === "ask" ? <AskScreen /> : <ReposScreen />}
         </main>
       </div>
     </div>

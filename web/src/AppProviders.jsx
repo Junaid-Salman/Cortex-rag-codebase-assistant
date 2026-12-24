@@ -1,5 +1,6 @@
 import { useHashRoute } from "./lib/useHashRoute.js";
 import AskProvider from "./state/AskProvider.jsx";
+import JobsProvider from "./state/JobsProvider.jsx";
 import HealthProvider from "./state/HealthProvider.jsx";
 import ReposProvider from "./state/ReposProvider.jsx";
 
@@ -13,7 +14,9 @@ export default function AppProviders({ children }) {
   return (
     <AskProvider>
       <HealthProvider>
-        <ReposProvider pollWhileVisible={route === "repos"}>{children}</ReposProvider>
+        <ReposProvider pollWhileVisible={route === "repos"}>
+          <JobsProvider>{children}</JobsProvider>
+        </ReposProvider>
       </HealthProvider>
     </AskProvider>
   );
