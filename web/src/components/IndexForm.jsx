@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { describeIndexError, validateIndexForm } from "../lib/repoErrors.js";
+import { describeIndexError, validateIndexForm } from "../lib/errorCopy.js";
 import { useJobs } from "../state/useJobs.js";
 import Button from "./Button.jsx";
 import Card from "./Card.jsx";

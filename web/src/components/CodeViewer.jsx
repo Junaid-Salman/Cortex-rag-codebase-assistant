@@ -1,6 +1,7 @@
 import { Highlight, Prism } from "prism-react-renderer";
 import { useEffect, useRef, useState } from "react";
 import { getFile, graphByFile } from "../api/endpoints.js";
+import { getCopy } from "../lib/errorCopy.js";
 import { clampRange, fileCache, symbolCache } from "../lib/codeCache.js";
 import { classifyToken, grammarFor, MAX_HIGHLIGHT_LINES } from "../lib/syntax.js";
 import Button from "./Button.jsx";
@@ -11,34 +12,19 @@ import styles from "./CodeViewer.module.css";
 
 const rangeLabel = (a, b) => (a === b ? `line ${a}` : `lines ${a}-${b}`);
 
-/** Copy for a file the API refused, keyed by code; anything else shows the API's own message. */
+/** The card for a file the API refused: Cortex's copy per code (`file` context), plus the attach button when useful. */
 function errorCard(error, onAttach) {
-  switch (error?.code) {
-    case "NO_REPO_ROOT":
-      return {
-        title: "Attach the folder to see the code",
-        body: "Answers still work. To open cited lines, tell Cortex where this repo lives on this computer.",
-        actions: onAttach ? (
-          <Button icon={<PlusIcon size={16} />} onClick={onAttach}>
-            Attach folder
-          </Button>
-        ) : null,
-      };
-    case "FILE_TOO_LARGE":
-      return { title: "This file is too large to show", body: error.hint || "Cortex shows files up to 1 MB." };
-    case "BAD_PATH":
-      return {
-        title: "Cortex can't open this path",
-        body: error.hint || "It is outside the repo folder or isn't a source file the indexer reads.",
-      };
-    case "NOT_FOUND":
-      return {
-        title: "This file no longer exists",
-        body: error.hint || "It was in the index but isn't in the attached folder any more.",
-      };
-    default:
-      return { title: error?.message || "Couldn't load the file", body: error?.hint || "" };
-  }
+  const copy = getCopy(error?.code, "file", error);
+  return {
+    title: copy.title,
+    body: copy.body,
+    actions:
+      error?.code === "NO_REPO_ROOT" && onAttach ? (
+        <Button icon={<PlusIcon size={16} />} onClick={onAttach}>
+          Attach folder
+        </Button>
+      ) : null,
+  };
 }
 
 /**

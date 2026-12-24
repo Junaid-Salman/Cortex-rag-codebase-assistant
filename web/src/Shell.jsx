@@ -1,3 +1,4 @@
+import ApiBanner from "./components/ApiBanner.jsx";
 import Rail from "./components/Rail.jsx";
 import TopBar from "./components/TopBar.jsx";
 import { useHashRoute } from "./lib/useHashRoute.js";
@@ -19,6 +20,7 @@ export default function Shell() {
     <div className={styles.shell}>
       <Rail route={route} />
       <div className={styles.column}>
+        <ApiBanner />
         <TopBar route={route} />
         <main className={styles.main} data-route={route}>
           {route === "ask" ? <AskScreen /> : <ReposScreen />}

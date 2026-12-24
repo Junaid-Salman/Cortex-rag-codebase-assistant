@@ -1,5 +1,3 @@
-import { useState } from "react";
-import { describeAskError } from "../lib/askErrors.js";
 import { buildChips } from "../lib/citations.js";
 import { formatAgo, formatClock, formatElapsed } from "../lib/format.js";
 import { recallAsk } from "../lib/history.js";
@@ -8,31 +6,14 @@ import AnswerText from "./AnswerText.jsx";
 import Button from "./Button.jsx";
 import Card from "./Card.jsx";
 import Chip from "./Chip.jsx";
+import ErrorCard from "./ErrorCard.jsx";
+import { describeAskError } from "../lib/errorCopy.js";
 import CortexHeader from "./CortexHeader.jsx";
 import { RefreshIcon, StopIcon } from "./icons/index.js";
 import LensSpinner from "./LensSpinner.jsx";
 import SourcesPanel from "./SourcesPanel.jsx";
 import StatusBanner from "./StatusBanner.jsx";
 import styles from "./Message.module.css";
-
-/** `$ ollama serve` with a Copy button. */
-function CommandBox({ command }) {
-  const [copied, setCopied] = useState(false);
-  const copy = () => {
-    navigator.clipboard?.writeText(command).then(
-      () => setCopied(true),
-      () => {},
-    );
-  };
-  return (
-    <div className={styles.command}>
-      <code>$ {command}</code>
-      <Button variant="ghost" onClick={copy}>
-        {copied ? "Copied" : "Copy"}
-      </Button>
-    </div>
-  );
-}
 
 /**
  * The Cortex card for a question that has not finished with an answer: searching, reading, writing, stopping,
@@ -57,7 +38,9 @@ export default function Message({ state, actions, queued, otherAsk, checked, onO
       <Card className={styles.card} aria-busy="true">
         <div className={styles.statusRow}>
           <LensSpinner />
-          <span className={styles.statusText}>Looking through the code…</span>
+          <span className={styles.statusText} role="status">
+            Looking through the code…
+          </span>
           <span className={styles.meta}>{formatClock(elapsedMs)}</span>
           <Button variant="secondary" icon={<StopIcon size={16} />} onClick={actions.stop}>
             Stop
@@ -83,7 +66,9 @@ export default function Message({ state, actions, queued, otherAsk, checked, onO
       <Card className={styles.card} aria-busy="true">
         <div className={styles.statusRow}>
           <LensSpinner />
-          <span className={styles.statusText}>{label}</span>
+          <span className={styles.statusText} role="status">
+            {label}
+          </span>
           <span className={styles.meta}>
             {formatElapsed(elapsedMs)} · {sourceWord}
           </span>
@@ -225,26 +210,22 @@ export default function Message({ state, actions, queued, otherAsk, checked, onO
   }
 
   if (status === "error") {
-    const copy = describeAskError(error);
+    const checkHealth = describeAskError(error).checkHealth;
     return (
       <Card className={styles.card}>
-        <StatusBanner tone={copy.tone} icon="alert" title={copy.title} role="alert">
-          {copy.body ? <p>{copy.body}</p> : null}
-        </StatusBanner>
-        {copy.command ? <CommandBox command={copy.command} /> : null}
-        <div className={styles.actions}>
-          {copy.checkHealth ? (
+        <ErrorCard error={error} context="ask">
+          {checkHealth ? (
             <Button variant="secondary" icon={<RefreshIcon size={16} />} onClick={actions.checkHealth}>
               Check again
             </Button>
           ) : null}
-          <Button variant={copy.checkHealth ? "ghost" : "primary"} onClick={actions.retry}>
+          <Button variant={checkHealth ? "ghost" : "primary"} onClick={actions.retry}>
             Try again
           </Button>
           <Button variant="ghost" onClick={actions.edit}>
             Edit question
           </Button>
-        </div>
+        </ErrorCard>
         {sourceCount > 0 ? <SourcesPanel sources={sources} warnings={warnings} onSelect={onOpen} /> : null}
       </Card>
     );

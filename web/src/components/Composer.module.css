@@ -23,6 +23,8 @@
 
 .composer:focus-within {
   border-color: var(--primary);
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .input::placeholder {

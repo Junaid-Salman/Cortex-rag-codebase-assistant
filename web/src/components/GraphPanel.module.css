@@ -114,3 +114,46 @@
   text-align: left;
   text-decoration: underline;
 }
+
+.groupRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.groupRow .rowButton {
+  flex: 1;
+  min-width: 0;
+}
+
+.more {
+  flex: none;
+  margin-right: var(--space-8);
+  padding: 2px var(--space-8);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--primary-text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  font-weight: 600;
+}
+
+.sites {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0 var(--space-10) var(--space-8);
+  list-style: none;
+}
+
+.siteButton {
+  padding: 2px var(--space-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-8);
+  background: none;
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  color: var(--text-muted);
+}

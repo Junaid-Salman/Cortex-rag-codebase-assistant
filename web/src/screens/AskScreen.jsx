@@ -132,12 +132,26 @@ export default function AskScreen() {
   // A naive index has no graph; offer its AST twin when that tag exists and is ready.
   const twinTag = tag.endsWith("-naive") ? tag.slice(0, -"-naive".length) : null;
   const astTwin = twinTag && repos.some((r) => r.tag === twinTag && r.state === "ready") ? twinTag : null;
+  // One polite announcement per outcome (never per token): the streaming card itself is aria-busy.
+  const announcement =
+    state.tag === tag
+      ? ({
+          done: "The answer is ready.",
+          cancelled: "The answer was stopped.",
+          error: "The answer failed.",
+          busy: "Another question is being answered.",
+          lost: "Lost contact with Cortex.",
+        }[state.status] ?? "")
+      : "";
   const suggestions = graphSuggestion ? [...STARTERS, graphSuggestion] : STARTERS;
   const busyElsewhere = ask.otherAsk && !ask.isAnswering && state.status === "idle";
 
   return (
     <div className={styles.screen}>
       <section className={styles.chat} aria-label="Conversation">
+        <p className="visually-hidden" role="status" aria-live="polite">
+          {announcement}
+        </p>
         {history.length > 0 ? (
           <div className={styles.toolbar}>
             <Button variant="ghost" onClick={() => ask.clearHistory(tag)}>

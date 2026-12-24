@@ -369,7 +369,7 @@ test("Ollama down: danger card with a copyable command and Check again (health r
   assert.ok(screen.getByText("Ollama isn't running"));
   assert.ok(screen.getByText("$ ollama serve"));
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy command ollama serve" }));
     await vi.advanceTimersByTimeAsync(0);
   });
   assert.equal(navigator.clipboard.writeText.mock.calls[0][0], "ollama serve");

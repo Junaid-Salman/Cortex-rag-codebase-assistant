@@ -33,6 +33,7 @@ export default function JobsProvider({ children }) {
   const followRef = useRef(null); // { jobId, controller }
   const lastRef = useRef(null); // latest snapshot, readable from callbacks
   const mountedRef = useRef(true);
+  const followJobRef = useRef(null); // `follow`, reachable from `runTwin` (which `follow` indirectly calls)
   const refreshRef = useRef(refresh);
   useEffect(() => {
     refreshRef.current = refresh;
@@ -54,7 +55,7 @@ export default function JobsProvider({ children }) {
           replace,
         });
         update(twin);
-        follow(twin.id);
+        followJobRef.current?.(twin.id);
       } catch (err) {
         if (!mountedRef.current) return;
         if (err?.code === "TAG_EXISTS") {
@@ -69,8 +70,6 @@ export default function JobsProvider({ children }) {
         }
       }
     },
-    // `follow` is defined below and only used when the request resolves.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [update],
   );
 
@@ -145,6 +144,10 @@ export default function JobsProvider({ children }) {
     [onEnd, update],
   );
 
+  useEffect(() => {
+    followJobRef.current = follow;
+  }, [follow]);
+
   // On load: pick up a running job, and finish any twin that was promised before a reload (PR3).
   useEffect(() => {
     mountedRef.current = true;
@@ -182,9 +185,8 @@ export default function JobsProvider({ children }) {
       mountedRef.current = false;
       followRef.current?.controller.abort();
     };
-    // Runs once on load.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    // `update`, `follow` and `maybeStartTwin` are stable (their own dependencies are), so this runs once on load.
+  }, [follow, maybeStartTwin, update]);
 
   /**
    * Start an index job. Rejects with the ApiError (TAG_EXISTS, JOB_RUNNING, ...) so the form can explain it.

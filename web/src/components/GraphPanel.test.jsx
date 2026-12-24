@@ -106,9 +106,13 @@ test("a symbol focus lists every caller, callee and importer", async () => {
   await mount({ focus: { symbol: "protect" } });
   assert.ok(screen.getByRole("heading", { name: "Called by · 2 files" }), "three call sites in two files");
   const callers = screen.getByRole("heading", { name: /Called by/ }).parentElement;
-  assert.equal(within(callers).getAllByRole("button").length, 3);
-  assert.ok(within(callers).getByText(":9"));
-  assert.ok(within(callers).getByText(":12"));
+  const rowButtons = within(callers).getAllByRole("button", {
+    name: (n) => n.includes("routes/") && !n.startsWith("Show"),
+  });
+  assert.equal(rowButtons.length, 2, "one row per calling file");
+  assert.ok(within(callers).getByText(":9"), "the first call line of postRoutes.js");
+  assert.equal(within(callers).queryByText(":12"), null, "the other call site is folded behind +1");
+  assert.ok(within(callers).getByRole("button", { name: "Show 1 more call site in routes/postRoutes.js" }));
   const calls = screen.getByRole("heading", { name: "Calls" }).parentElement;
   assert.equal(within(calls).getAllByText(/verify|findUser/).length, 2);
   const importers = screen.getByRole("heading", { name: "Imported by" }).parentElement;
@@ -218,4 +222,34 @@ test("a new focus replaces the old one without showing stale data", async () => 
   view.rerender(<GraphPanel tag="t" focus={{ symbol: "other" }} {...handlers} />);
   assert.ok(screen.getByLabelText("Loading the graph"));
   await act(async () => {});
+});
+
+test("S0-6: many call sites in one file are one row with '+N', expandable, each line opening that line", async () => {
+  const sites = [9, 12, 15, 40, 41].map((line) => ({ file: "routes/postRoutes.js", line, scope: "router" }));
+  stub({
+    symbol: {
+      ...SYMBOL_GRAPH,
+      callers: [...sites, { file: "routes/likeRoutes.js", line: 6, scope: "router" }],
+    },
+  });
+  const { onOpen } = await mount({ focus: { symbol: "protect" } });
+  const callers = screen.getByRole("heading", { name: "Called by · 2 files" }).parentElement;
+  assert.equal(within(callers).getAllByRole("listitem").length >= 2, true);
+  const toggle = within(callers).getByRole("button", { name: "Show 4 more call sites in routes/postRoutes.js" });
+  assert.equal(toggle.textContent, "+4");
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  fireEvent.click(toggle);
+  assert.equal(toggle.getAttribute("aria-expanded"), "true");
+  for (const line of [":12", ":15", ":40", ":41"]) assert.ok(within(callers).getByText(line), line);
+  fireEvent.click(within(callers).getByRole("button", { name: ":40" }));
+  assert.deepEqual(onOpen.mock.calls.at(-1)[0], { file: "routes/postRoutes.js", start: 40, end: 40 });
+  fireEvent.click(within(callers).getByRole("button", { name: /^routes\/postRoutes\.js/ }));
+  assert.deepEqual(onOpen.mock.calls.at(-1)[0], { file: "routes/postRoutes.js", start: 9, end: 9 });
+  assert.equal(
+    within(callers).queryByRole("button", { name: /likeRoutes.*more call/ }),
+    null,
+    "a single site has no +N",
+  );
+  fireEvent.click(toggle);
+  assert.equal(within(callers).queryByText(":41"), null);
 });

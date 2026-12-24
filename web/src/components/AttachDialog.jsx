@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { attachRepo, getRepo } from "../api/endpoints.js";
-import { describeAttachError } from "../lib/repoErrors.js";
+import { describeAttachError } from "../lib/errorCopy.js";
 import Button from "./Button.jsx";
 import Dialog from "./Dialog.jsx";
 import Field from "./Field.jsx";

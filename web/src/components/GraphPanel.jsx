@@ -51,6 +51,53 @@ function Group({ title, children }) {
   );
 }
 
+/**
+ * One row per calling file (S0-6): the first call line, and "+N" for the other call sites, which expands to one
+ * row per line. Every line still opens that file at that line.
+ */
+function CallerGroup({ file, lines, onOpen }) {
+  const [open, setOpen] = useState(false);
+  const extra = lines.slice(1);
+  return (
+    <li className={styles.row}>
+      <div className={styles.groupRow}>
+        <button type="button" className={styles.rowButton} title={file} onClick={() => onOpen(at(file, lines[0]))}>
+          <span className={styles.path}>{file}</span>
+          <span className={styles.ref}>{lineRef(lines[0])}</span>
+        </button>
+        {extra.length > 0 ? (
+          <button
+            type="button"
+            className={styles.more}
+            aria-expanded={open}
+            aria-label={`${open ? "Hide" : "Show"} ${extra.length} more call ${extra.length === 1 ? "site" : "sites"} in ${file}`}
+            onClick={() => setOpen(!open)}
+          >
+            +{extra.length}
+          </button>
+        ) : null}
+      </div>
+      {open ? (
+        <ul className={styles.sites}>
+          {extra.map((line, i) => (
+            <li key={`${line}:${i}`}>
+              <button type="button" className={styles.siteButton} onClick={() => onOpen(at(file, line))}>
+                {lineRef(line) || "whole file"}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </li>
+  );
+}
+
+const at = (file, line) => ({
+  file,
+  start: Number.isInteger(line) ? line : null,
+  end: Number.isInteger(line) ? line : null,
+});
+
 function FileRow({ file, line, onOpen }) {
   return (
     <li className={styles.row}>
@@ -79,10 +126,13 @@ export default function GraphPanel({ tag, focus, twin = null, onOpen, onSymbol, 
   const key = focusKey(tag, focus);
   const [result, setResult] = useState({ key: null });
 
+  const focusSymbol = focus?.symbol;
+  const focusFile = focus?.file;
+  const focusLine = focus?.line;
   useEffect(() => {
     if (!key) return undefined;
     let alive = true;
-    resolve(tag, focus)
+    resolve(tag, { symbol: focusSymbol, file: focusFile, line: focusLine })
       .then((value) => {
         if (alive) setResult({ key, value });
       })
@@ -92,9 +142,7 @@ export default function GraphPanel({ tag, focus, twin = null, onOpen, onSymbol, 
     return () => {
       alive = false;
     };
-    // `focus` is represented by `key`; depending on the object would refetch on every parent render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, tag]);
+  }, [key, tag, focusSymbol, focusFile, focusLine]);
 
   if (!key) {
     return (
@@ -181,7 +229,13 @@ export default function GraphPanel({ tag, focus, twin = null, onOpen, onSymbol, 
   const defs = graph.definitions ?? [];
   const callers = graph.callers ?? [];
   const callees = graph.callees ?? [];
-  const callerFiles = new Set(callers.map((c) => c.file));
+  const callerGroups = [];
+  for (const c of callers) {
+    const group = callerGroups.find((g) => g.file === c.file);
+    if (group) group.lines.push(c.line);
+    else callerGroups.push({ file: c.file, lines: [c.line] });
+  }
+  const callerFiles = { size: callerGroups.length };
   const first = defs[0];
 
   return (
@@ -219,8 +273,8 @@ export default function GraphPanel({ tag, focus, twin = null, onOpen, onSymbol, 
       <GraphDiagram symbol={symbol} callers={callers} callees={callees} />
       {callers.length > 0 ? (
         <Group title={`Called by · ${callerFiles.size} ${callerFiles.size === 1 ? "file" : "files"}`}>
-          {callers.map((c, i) => (
-            <FileRow key={`${c.file}:${c.line}:${i}`} file={c.file} line={c.line} onOpen={onOpen} />
+          {callerGroups.map((g) => (
+            <CallerGroup key={g.file} file={g.file} lines={g.lines} onOpen={onOpen} />
           ))}
         </Group>
       ) : null}
