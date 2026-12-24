@@ -1,0 +1,36 @@
+.lens {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  border: 3px solid var(--primary);
+  border-radius: var(--radius-pill);
+}
+
+.orbit {
+  position: absolute;
+  inset: -3px;
+  animation: orbit 1.4s linear infinite;
+}
+
+.dot {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+
+@keyframes orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orbit {
+    animation: none;
+  }
+}

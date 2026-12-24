@@ -1,0 +1,23 @@
+.badge {
+  display: inline-block;
+  padding: 3px var(--space-8);
+  border-radius: var(--radius-6);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  line-height: 16px;
+}
+
+.vector {
+  background: var(--surface-2);
+  color: var(--primary-text);
+}
+
+.graph {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.neutral {
+  background: var(--surface-2);
+  color: var(--text-muted);
+}

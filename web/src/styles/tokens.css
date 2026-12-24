@@ -1,0 +1,92 @@
+/*
+ * Design tokens from the Figma "Cortex UI" collection (file q9njVYIx8QCL6VBcHP06Xy), Light on :root and Dark on
+ * [data-theme="dark"]. This is the only file allowed to contain raw colours (the gate greps for hex elsewhere).
+ * There are no syntax-highlighting tokens: the code viewer renders in one colour (owner decision S0-1).
+ */
+:root {
+  --bg: #f7f4fb;
+  --surface: #ffffff;
+  --surface-2: #efe9f7;
+  --border: #e4dcf0;
+  --text: #1c023e;
+  --text-muted: #5b4f72;
+  --primary: #6307ad;
+  --primary-text: #6307ad;
+  --on-primary: #ffffff;
+  --accent: #e551c2;
+  --accent-soft: #fce7f6;
+  --accent-text: #a3197f;
+  --cited-line: #fdf0fa;
+  --success: #0b6b49;
+  --success-soft: #e3f6ee;
+  --warning: #b45309;
+  --warning-soft: #fef3e2;
+  --danger: #c2334f;
+  --danger-soft: #fde8ec;
+  --on-danger: #ffffff;
+  --code-text: #2b1b47;
+  --line-num: #7a6d94;
+
+  /* Type */
+  --font-heading: "Outfit Variable", system-ui, sans-serif;
+  --font-ui: "Inter Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --fs-10: 10px;
+  --fs-11: 11px;
+  --fs-12: 12px;
+  --fs-13: 13px;
+  --fs-14: 14px;
+  --fs-15: 15px;
+  --fs-17: 17px;
+  --fs-20: 20px;
+  --fs-24: 24px;
+
+  /* Radii */
+  --radius-3: 3px;
+  --radius-6: 6px;
+  --radius-8: 8px;
+  --radius-9: 9px;
+  --radius-10: 10px;
+  --radius-12: 12px;
+  --radius-16: 16px;
+  --radius-pill: 999px;
+
+  /* Spacing */
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-14: 14px;
+  --space-16: 16px;
+  --space-18: 18px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-32: 32px;
+}
+
+[data-theme="dark"] {
+  --bg: #12011f;
+  --surface: #1c023e;
+  --surface-2: #2a0b52;
+  --border: #3a1a66;
+  --text: #f5f0ff;
+  --text-muted: #b9a8d6;
+  --primary: #8327ea;
+  --primary-text: #c49bff;
+  --on-primary: #ffffff;
+  --accent: #e551c2;
+  --accent-soft: #3a1240;
+  --accent-text: #f7a8e2;
+  --cited-line: #2e0c3f;
+  --success: #4ade9b;
+  --success-soft: #0f2e25;
+  --warning: #fbbf24;
+  --warning-soft: #3a2a0b;
+  --danger: #fb7193;
+  --danger-soft: #3d0f1c;
+  --on-danger: #1c023e;
+  --code-text: #e9dfff;
+  --line-num: #7c6a9e;
+}
