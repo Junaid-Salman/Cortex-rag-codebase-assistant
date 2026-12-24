@@ -17,6 +17,13 @@ import styles from "./AnsweredCard.module.css";
 export default function AnsweredCard({ exchange, onOpen, onAttach }) {
   const { answer, seconds, sources, warnings = [], citationCheck, reason } = exchange;
   const chips = buildChips({ citationCheck, sources });
+  // Every valid cited range in this answer for the same file is highlighted in the viewer, not just the clicked one.
+  const open = (selection) => {
+    const ranges = chips
+      .filter((c) => c.file === selection.file && c.start !== null && !c.warning)
+      .map((c) => ({ start: c.start, end: c.end }));
+    onOpen?.({ ...selection, ranges });
+  };
   return (
     <Card className={styles.card}>
       <CortexHeader answeredIn={typeof seconds === "number" ? formatSeconds(seconds) : null} />
@@ -35,7 +42,7 @@ export default function AnsweredCard({ exchange, onOpen, onAttach }) {
               warning={chip.warning}
               title={chip.title}
               disabled={!chip.openable}
-              onClick={() => onOpen?.({ file: chip.file, start: chip.start, end: chip.end })}
+              onClick={() => open({ file: chip.file, start: chip.start, end: chip.end })}
             >
               {chip.label}
             </Chip>
@@ -43,7 +50,7 @@ export default function AnsweredCard({ exchange, onOpen, onAttach }) {
         </div>
       ) : null}
       <CitationBanner citationCheck={citationCheck} reason={reason} onAttach={onAttach} />
-      <SourcesPanel sources={sources} warnings={warnings} onSelect={onOpen} />
+      <SourcesPanel sources={sources} warnings={warnings} onSelect={open} />
     </Card>
   );
 }

@@ -1,6 +1,6 @@
 import { test, beforeEach, afterEach, vi } from "vitest";
 import assert from "node:assert/strict";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import AppProviders from "../AppProviders.jsx";
 import { HEALTH_OK, READY, stubApi } from "../test/fakeApi.js";
 import AskScreen from "./AskScreen.jsx";
@@ -173,16 +173,34 @@ test("a scripted stream walks searching, reading, writing and the finished answe
   assert.equal(screen.getByRole("button", { name: "Ask" }).disabled, true, "empty draft: still disabled");
 });
 
+const fileBody = (path, count = 20) => ({
+  path,
+  language: "javascript",
+  totalLines: count,
+  startLine: 1,
+  endLine: count,
+  lines: Array.from({ length: count }, (_, i) => ({ n: i + 1, text: `line ${i + 1}` })),
+  stale: null,
+  indexedAt: null,
+});
+
 test("chips and source rows report the selection for the code viewer", async () => {
-  const api = scripted();
+  const api = scripted([READY("t")], {
+    "/api/v1/repos/t/file?path=middleware%2Fauth.js": () => json(fileBody("middleware/auth.js")),
+    "/api/v1/repos/t/file?path=routes%2Fpost.js": () => json(fileBody("routes/post.js")),
+  });
   await mount();
   await ask("q");
   await api.send("retrieval", RETRIEVAL);
   await api.send("done", { answer: "see auth.js lines 3-18", seconds: 5, citationCheck: GOOD_CHECK });
   fireEvent.click(screen.getByRole("button", { name: "auth.js:3-18" }));
-  assert.equal(screen.getByTestId("selection").textContent, "middleware/auth.js:3-18");
+  await flush();
+  const viewer = screen.getByRole("region", { name: "Code viewer" });
+  assert.ok(within(viewer).getByTitle("middleware/auth.js"));
+  assert.ok(within(viewer).getByText("lines 3-18 cited"));
   fireEvent.click(screen.getByRole("button", { name: "routes/post.js" }));
-  assert.equal(screen.getByTestId("selection").textContent, "routes/post.js");
+  await flush();
+  assert.ok(within(viewer).getByTitle("routes/post.js"));
 });
 
 test("citation banner variants and the attach-folder prompt", async () => {
@@ -439,4 +457,24 @@ test("reload while another ask runs shows the busy banner and disables sending",
   assert.ok(screen.getByText("Another question is being answered"));
   type("q");
   assert.equal(screen.getByRole("button", { name: "Ask" }).disabled, true);
+});
+
+test("the file browser (#/ask?files) lists files and picking one opens it in the viewer", async () => {
+  scripted([READY("t")], {
+    "/api/v1/repos/t/files": () => json({ tag: "t", files: ["src/a.js", "src/b.js"] }),
+    "/api/v1/repos/t/file?path=src%2Fb.js": () => json(fileBody("src/b.js")),
+  });
+  window.location.hash = "#/ask?files";
+  render(
+    <AppProviders>
+      <AskScreen />
+    </AppProviders>,
+  );
+  await flush();
+  const viewer = screen.getByRole("region", { name: "Code viewer" });
+  fireEvent.click(within(viewer).getByRole("button", { name: "src/b.js" }));
+  await flush();
+  assert.ok(within(viewer).getByTitle("src/b.js"));
+  assert.ok(within(viewer).getByText("whole file"));
+  assert.equal(within(viewer).queryByRole("searchbox"), null);
 });

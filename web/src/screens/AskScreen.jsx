@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import AnsweredCard from "../components/AnsweredCard.jsx";
+import CodeViewer from "../components/CodeViewer.jsx";
+import FileList from "../components/FileList.jsx";
 import Button from "../components/Button.jsx";
 import Composer from "../components/Composer.jsx";
 import { PlusIcon } from "../components/icons/index.js";
@@ -35,6 +37,9 @@ export default function AskScreen() {
   const [draft, setDraft] = useState("");
   const [promptVersion, setPromptVersion] = useState("cited");
   const [selection, setSelection] = useState(null);
+  const [symbol, setSymbol] = useState(null); // the function the graph panel should show (Step 7)
+  // `#/ask?files` (the Repos "Files" action, Step 8) opens the viewer column as a file list.
+  const [browsing, setBrowsing] = useState(() => window.location.hash.includes("files"));
   const [checked, setChecked] = useState(false);
   const inputRef = useRef(null);
   const endRef = useRef(null);
@@ -70,6 +75,10 @@ export default function AskScreen() {
     );
   }
 
+  const pick = (next) => {
+    setSelection(next);
+    setBrowsing(false);
+  };
   const submit = (text = draft) => {
     ask.ask({ tag, question: text, promptVersion });
     setDraft("");
@@ -121,7 +130,7 @@ export default function AskScreen() {
           {history.map((exchange) => (
             <div key={exchange.at} className={styles.exchange}>
               <UserBubble>{exchange.question}</UserBubble>
-              <AnsweredCard exchange={exchange} onOpen={setSelection} onAttach={() => navigate("repos")} />
+              <AnsweredCard exchange={exchange} onOpen={pick} onAttach={() => navigate("repos")} />
             </div>
           ))}
           {live ? (
@@ -133,7 +142,7 @@ export default function AskScreen() {
                 queued={ask.queued}
                 otherAsk={ask.otherAsk}
                 checked={checked}
-                onOpen={setSelection}
+                onOpen={pick}
               />
             </div>
           ) : null}
@@ -159,18 +168,25 @@ export default function AskScreen() {
         )}
       </section>
       <section className={styles.code} aria-label="Code viewer">
-        {selection ? (
-          <p className={styles.placeholder} data-testid="selection">
-            {selection.file}
-            {selection.start
-              ? `:${selection.start}${selection.end !== selection.start ? `-${selection.end}` : ""}`
-              : ""}
-          </p>
+        {!selection && browsing ? (
+          <FileList tag={tag} onPick={pick} onAttach={() => navigate("repos")} />
         ) : (
-          <p className={styles.placeholder}>Pick a citation or a source to see the code.</p>
+          <CodeViewer
+            tag={tag}
+            selection={selection}
+            onSymbolSelect={setSymbol}
+            onAttach={() => navigate("repos")}
+            onBrowse={() => setBrowsing(true)}
+          />
         )}
       </section>
-      <section className={styles.graph} aria-label="Graph panel" />
+      <section className={styles.graph} aria-label="Graph panel">
+        {symbol ? (
+          <p className={styles.placeholder} data-testid="symbol">
+            {symbol}
+          </p>
+        ) : null}
+      </section>
     </div>
   );
 }

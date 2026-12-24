@@ -43,8 +43,8 @@
 
 .code {
   min-width: 0;
+  min-height: 0;
   background: var(--surface);
-  padding: var(--space-20);
 }
 
 .graph {
