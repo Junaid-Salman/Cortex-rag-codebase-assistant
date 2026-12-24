@@ -1,0 +1,147 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding: var(--space-14);
+  border-radius: var(--radius-12);
+  background: var(--surface-2);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.title {
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.summary {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+.note {
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+}
+
+.rank {
+  width: 12px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+}
+
+.path {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+}
+
+.path:hover {
+  text-decoration: underline;
+}
+
+.badges {
+  display: flex;
+  gap: var(--space-6);
+}
+
+.toggle {
+  display: inline-flex;
+  padding: var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+}
+
+.toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  margin: var(--space-6) 0 var(--space-4) 22px;
+}
+
+.preview {
+  margin: 0;
+  max-height: 96px;
+  overflow: auto;
+  padding: var(--space-8);
+  border-radius: var(--radius-8);
+  background: var(--surface);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  white-space: pre-wrap;
+}
+
+.filesTitle {
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.files {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  text-align: left;
+}
+
+.file:hover {
+  text-decoration: underline;
+}
+
+.more {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary-text);
+  font-size: var(--fs-12);
+  font-weight: 600;
+}

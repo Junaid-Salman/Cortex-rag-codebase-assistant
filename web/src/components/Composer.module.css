@@ -1,0 +1,72 @@
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding: var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-16);
+  background: var(--surface);
+}
+
+.input {
+  width: 100%;
+  resize: none;
+  border: 0;
+  background: transparent;
+  font-size: var(--fs-14);
+  line-height: 22px;
+}
+
+.input:focus-visible {
+  outline: none;
+}
+
+.composer:focus-within {
+  border-color: var(--primary);
+}
+
+.input::placeholder {
+  color: var(--text-muted);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-6) var(--space-8) var(--space-6) var(--space-10);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  font-size: var(--fs-12);
+  font-weight: 500;
+}
+
+.select select {
+  border: 0;
+  background: transparent;
+  appearance: none;
+  padding: 0;
+  font-size: var(--fs-12);
+  font-weight: 500;
+}
+
+.hint,
+.counter {
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+.counter[data-over="true"] {
+  color: var(--danger);
+  font-weight: 600;
+}

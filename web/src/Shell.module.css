@@ -15,5 +15,8 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+}
+
+.todo {
   padding: var(--space-24);
 }

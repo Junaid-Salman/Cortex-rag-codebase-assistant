@@ -2,7 +2,8 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { askStatus, cancelAsk, startAsk } from "../api/endpoints.js";
 import { isAbortError } from "../api/client.js";
 import { withWatchdog } from "../api/sse.js";
-import { appendExchange, clearHistory as clearStoredHistory, loadHistory } from "../lib/history.js";
+import { appendExchange, clearHistory as clearStoredHistory, loadHistory, rememberAsk } from "../lib/history.js";
+import { MAX_QUESTION } from "../lib/limits.js";
 import { AskContext } from "./askContext.js";
 import { LEAVE_WARNING_STATUSES, askReducer, initialAskState, isActive } from "./askMachine.js";
 
@@ -10,7 +11,6 @@ const WATCHDOG_MS = 60000; // the server pings every 15 s; a minute of silence m
 const CANCEL_GRACE_MS = 5000; // after POST /ask/cancel, wait this long for the CANCELLED event, then abort the fetch
 const FINISHING_WINDOW_MS = 30000; // a BUSY this soon after our own pre-retrieval Stop is "finishing", not a failure
 const POLL_MS = 5000; // "Wait for it" polls GET /ask/status this often
-const MAX_QUESTION = 2000;
 
 /** The `otherAsk` banner data from a `GET /ask/status` answer: busy and not our own ask. */
 const otherFrom = (status, ourAskId) =>
@@ -137,6 +137,7 @@ export default function AskProvider({ children }) {
         if (run.ended) return;
         if (event === "retrieval") {
           run.askId = data.askId ?? null;
+          if (run.askId) rememberAsk(run.askId, text);
           run.sources = Array.isArray(data.sources) ? data.sources : [];
           run.warnings = Array.isArray(data.warnings) ? data.warnings : [];
           dispatch({ type: "retrieval", data });

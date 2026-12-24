@@ -8,7 +8,10 @@
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  width: 184px;
+  /* Figma: 184 px. It grows with the widest tag (a native select sizes to its longest option) up to 280 px; past that
+     the shown tag ellipsizes. */
+  min-width: 184px;
+  max-width: 280px;
   height: 36px;
   padding: var(--space-8) var(--space-10) var(--space-8) var(--space-12);
   border: 1px solid var(--border);
@@ -23,8 +26,10 @@
 }
 
 .select {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
+  margin: 0;
+  padding: 0;
   border: 0;
   background: transparent;
   appearance: none;

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { formatDate, repoMeta, shortenPath } from "./format.js";
+import { formatAgo, formatClock, formatElapsed, formatSeconds, formatDate, repoMeta, shortenPath } from "./format.js";
 
 const now = new Date("2026-12-25T12:00:00Z");
 
@@ -27,4 +27,23 @@ test("shortenPath shortens a home directory prefix only", () => {
   assert.equal(shortenPath("/Users/ann/work"), "~/work");
   assert.equal(shortenPath("/srv/code"), "/srv/code");
   assert.equal(shortenPath(undefined), "");
+});
+
+test("elapsed formats: seconds, minutes, clock, and bad input", () => {
+  assert.equal(formatElapsed(14000), "14 s");
+  assert.equal(formatElapsed(134000), "2 min 14 s");
+  assert.equal(formatElapsed(-5), "0 s");
+  assert.equal(formatElapsed(NaN), "0 s");
+  assert.equal(formatClock(4000), "0:04");
+  assert.equal(formatClock(729000), "12:09");
+  assert.equal(formatSeconds(509), "8 min 29 s");
+});
+
+test("formatAgo gives minutes and hours and tolerates junk", () => {
+  const now = Date.parse("2026-12-25T12:00:00Z");
+  assert.equal(formatAgo("2026-12-25T11:59:40Z", now), "less than a minute ago");
+  assert.equal(formatAgo("2026-12-25T11:57:30Z", now), "2 min ago");
+  assert.equal(formatAgo("2026-12-25T09:00:00Z", now), "3 h ago");
+  assert.equal(formatAgo(undefined, now), "");
+  assert.equal(formatAgo("nope", now), "");
 });

@@ -97,3 +97,27 @@ export function appendExchange(tag, exchange, storage = defaultStorage()) {
     }
   }
 }
+
+const LAST_ASK_KEY = "cortex.lastAsk";
+
+/**
+ * Remember which question this browser started under which `askId`, so the busy card can quote the other question
+ * only when it was ours (Q20: the API never returns question text). Only the latest ask is kept.
+ */
+export function rememberAsk(askId, question, storage = defaultStorage()) {
+  try {
+    storage?.setItem(LAST_ASK_KEY, JSON.stringify({ askId, question }));
+  } catch {
+    // Not worth failing an ask for.
+  }
+}
+
+/** The question this browser started as `askId`, or null. */
+export function recallAsk(askId, storage = defaultStorage()) {
+  try {
+    const saved = JSON.parse(storage?.getItem(LAST_ASK_KEY) ?? "null");
+    return saved && saved.askId === askId && typeof saved.question === "string" ? saved.question : null;
+  } catch {
+    return null;
+  }
+}

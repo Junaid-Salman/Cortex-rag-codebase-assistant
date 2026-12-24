@@ -32,15 +32,15 @@ const PAIRS = [
   ["on-danger", "danger", 4.5],
   ["accent-text", "accent-soft", 4.5],
   ["line-num", "surface", 4.5],
+  ["line-num", "cited-line", 4.5],
+  ["code-text", "cited-line", 4.5],
+  ["primary-text", "cited-line", 4.5],
+  ["accent-text", "cited-line", 4.5],
   ["success", "surface", 4.5],
   ["warning", "surface", 4.5],
   ["danger", "surface", 4.5],
   ["primary", "bg", 3],
 ];
-
-// Figma values that miss 4.5:1, kept as designed and reported to the owner (Figma wins). The floor makes the test fail
-// if they get worse. Dark `line-num` #7c6a9e on #1c023e is 3.91:1; line numbers are not needed to read the code.
-const KNOWN_BELOW_AA = { "dark:line-num/surface": 3.5 };
 
 for (const [theme, tokens] of Object.entries(THEMES)) {
   test(`${theme}: all 22 Figma colour tokens are defined`, () => {
@@ -48,7 +48,7 @@ for (const [theme, tokens] of Object.entries(THEMES)) {
   });
 
   for (const [fg, bg, min] of PAIRS) {
-    const floor = KNOWN_BELOW_AA[`${theme}:${fg}/${bg}`] ?? min;
+    const floor = min;
     test(`${theme}: ${fg} on ${bg} is at least ${floor}:1`, () => {
       const ratio = contrastRatio(tokens[fg], tokens[bg]);
       assert.ok(ratio >= floor, `${fg} ${tokens[fg]} on ${bg} ${tokens[bg]} is ${ratio.toFixed(2)}:1`);

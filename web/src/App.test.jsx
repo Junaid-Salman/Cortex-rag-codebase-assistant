@@ -36,9 +36,9 @@ test("renders the shell: with a ready repo the default route is Ask", async () =
   stubApi({ repos: [READY("social-network")] });
   render(<App />);
   await flush();
-  assert.ok(screen.getByText("Ask screen"));
+  assert.ok(screen.getByRole("region", { name: "Conversation" }));
   assert.equal(screen.getByRole("link", { name: "Ask" }).getAttribute("aria-current"), "page");
-  assert.equal(screen.getByRole("combobox").value, "social-network");
+  assert.equal(screen.getByRole("combobox", { name: "Repository" }).value, "social-network");
 });
 
 test("with no ready repo the default route is Repos and the top bar says Repositories", async () => {
@@ -57,7 +57,7 @@ test("the hash picks the route and aria-current follows it", async () => {
   await flush();
   assert.ok(screen.getByText("Repos screen"));
   await goto("#/ask");
-  assert.ok(screen.getByText("Ask screen"));
+  assert.ok(screen.getByRole("region", { name: "Conversation" }));
   assert.equal(screen.getByRole("link", { name: "Ask" }).getAttribute("aria-current"), "page");
 });
 

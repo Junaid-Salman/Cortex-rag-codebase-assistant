@@ -1,7 +1,15 @@
 // @vitest-environment node
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { MAX_EXCHANGES, appendExchange, clearHistory, loadHistory, stripSources } from "./history.js";
+import {
+  MAX_EXCHANGES,
+  appendExchange,
+  clearHistory,
+  loadHistory,
+  recallAsk,
+  rememberAsk,
+  stripSources,
+} from "./history.js";
 
 /** In-memory Storage. `failures` makes the next N setItem calls throw QuotaExceededError. */
 function fakeStorage({ failures = 0, limit = Infinity } = {}) {
@@ -125,4 +133,14 @@ test("missing storage and corrupt data are tolerated", () => {
   storage.map.set("cortex.history.t", '{"a":1}');
   assert.deepEqual(loadHistory("t", storage), []);
   clearHistory("t", null);
+});
+
+test("rememberAsk/recallAsk return the question only for the matching askId", () => {
+  const storage = fakeStorage();
+  rememberAsk("a1", "what is protect?", storage);
+  assert.equal(recallAsk("a1", storage), "what is protect?");
+  assert.equal(recallAsk("other", storage), null);
+  assert.equal(recallAsk("a1", null), null);
+  rememberAsk("a2", "newer", storage);
+  assert.equal(recallAsk("a1", storage), null, "only the latest ask is kept");
 });

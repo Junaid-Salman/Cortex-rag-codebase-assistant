@@ -35,6 +35,7 @@
 }
 
 .label {
+  line-height: 15px;
   font-size: var(--fs-12);
   font-weight: 500;
 }

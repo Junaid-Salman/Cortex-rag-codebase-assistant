@@ -25,7 +25,7 @@
   --danger-soft: #fde8ec;
   --on-danger: #ffffff;
   --code-text: #2b1b47;
-  --line-num: #7a6d94;
+  --line-num: #6f628a;
 
   /* Type */
   --font-heading: "Outfit Variable", system-ui, sans-serif;
@@ -88,5 +88,5 @@
   --danger-soft: #3d0f1c;
   --on-danger: #1c023e;
   --code-text: #e9dfff;
-  --line-num: #7c6a9e;
+  --line-num: #8f7db3;
 }
