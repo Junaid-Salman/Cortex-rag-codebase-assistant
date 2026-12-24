@@ -7,3 +7,6 @@ CLAUDE.md
 
 # Local API registry (tag -> repo root), Phase 5A
 .cortex/
+
+# Design work: logo kit, UI exports, briefs (local only; source of truth is the Figma file)
+design/
