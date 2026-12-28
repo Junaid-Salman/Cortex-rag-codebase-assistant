@@ -115,7 +115,7 @@ export default function QuestionTable({ rows, configs, k, compare, ask }) {
     <Card className={styles.card} aria-label="Per-question results">
       <div className={styles.bar}>
         <h2 className={styles.title}>Per question</h2>
-        <span className={styles.count} aria-live="polite">
+        <span className={styles.count}>
           {shown.length} of {rows.length} questions
         </span>
         <label className={styles.filter}>

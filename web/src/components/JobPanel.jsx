@@ -6,6 +6,7 @@ import { useNow } from "../lib/useNow.js";
 import { useJobs } from "../state/useJobs.js";
 import Button from "./Button.jsx";
 import Card from "./Card.jsx";
+import CopyText from "./CopyText.jsx";
 import Dialog from "./Dialog.jsx";
 import { AlertIcon, CheckIcon, StopIcon } from "./icons/index.js";
 import LensSpinner from "./LensSpinner.jsx";
@@ -112,7 +113,11 @@ export default function JobPanel({ onRetry, panelRef }) {
       {note ? <StatusBanner tone="warning" icon="alert" title={note} /> : null}
       {cancelError ? (
         <StatusBanner tone="danger" icon="alert" title={cancelCopy.title} role="alert">
-          {cancelCopy.body ? <p>{cancelCopy.body}</p> : null}
+          {cancelCopy.body ? (
+            <p>
+              <CopyText text={cancelCopy.body} />
+            </p>
+          ) : null}
         </StatusBanner>
       ) : null}
 

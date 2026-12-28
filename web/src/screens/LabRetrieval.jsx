@@ -37,9 +37,16 @@ export default function LabRetrieval({ run, compare, k }) {
   const ask = useOpenInAsk(dataset.data?.repo);
 
   const draft = run.status !== "reviewed";
-  const banner = draft ? (
-    <StatusBanner tone="warning" icon="alert" title="This run used a draft dataset — a smoke test, not a result" />
-  ) : null;
+  const banner = (
+    <>
+      {draft ? (
+        <StatusBanner tone="warning" icon="alert" title="This run used a draft dataset — a smoke test, not a result" />
+      ) : null}
+      {dataset.data?.status === "draft" ? (
+        <StatusBanner tone="warning" icon="alert" title="The question set is still a draft" />
+      ) : null}
+    </>
+  );
 
   if (main.status === "error") {
     return (

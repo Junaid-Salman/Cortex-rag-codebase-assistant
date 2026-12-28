@@ -134,6 +134,11 @@ export default function LabScreen({ mainClassName }) {
   const n = dataset.data?.questions?.length;
   const repo = run?.repo ?? dataset.data?.repo;
 
+  const viewName = { retrieval: "Retrieval", answers: "Answers", review: "Review notes" }[view];
+  const viewLoading =
+    view === "answers" ? answers.list.status === "loading" : view === "retrieval" ? runs.status === "loading" : false;
+  const announce = viewLoading ? `Loading ${viewName}…` : `${viewName} loaded`;
+
   let body;
   if (view === "answers") {
     body = <LabAnswers data={answers} current={current} fallbackFrom={fallbackFrom} />;
@@ -181,6 +186,10 @@ export default function LabScreen({ mainClassName }) {
       <LabTopBar view={view} answersHref={answersHref} onReload={reloadEval}>
         {controls}
       </LabTopBar>
+      {/* One polite announcement per view: loading, then loaded (not per panel). */}
+      <p className="visually-hidden" role="status" aria-live="polite">
+        {announce}
+      </p>
       <main className={mainClassName} data-route="lab">
         <div className={styles.body}>{body}</div>
       </main>

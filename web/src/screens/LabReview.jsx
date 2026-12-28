@@ -1,6 +1,7 @@
 import { getEvalReview } from "../api/endpoints.js";
 import Button from "../components/Button.jsx";
 import Card from "../components/Card.jsx";
+import CopyText from "../components/CopyText.jsx";
 import ErrorCard from "../components/ErrorCard.jsx";
 import ReviewText from "../components/ReviewText.jsx";
 import StateCard from "../components/StateCard.jsx";
@@ -21,7 +22,11 @@ export default function LabReview() {
   if (review.status === "error") {
     if (review.error?.code === "NOT_FOUND") {
       const copy = getCopy("NOT_FOUND", "review", review.error);
-      return <StateCard title={copy.title}>{copy.body}</StateCard>;
+      return (
+        <StateCard title={copy.title}>
+          <CopyText text={copy.body} />
+        </StateCard>
+      );
     }
     return (
       <ErrorCard error={review.error} context="review">

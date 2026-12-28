@@ -11,14 +11,14 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 const [NEW, OLD] = RUN_LIST;
 
 /** Shell calls plus `GET /eval/runs/:id` and `/eval/dataset`; returns `calls` (requested run ids) and the api. */
-function stub(handlers = {}, repos = [READY("social-network")]) {
+function stub(handlers = {}, repos = [READY("social-network")], dataset = DATASET) {
   const calls = [];
   const api = stubApi({ repos });
   api.datasetCalls = 0;
   api.extra = (url) => {
     if (url === "/api/v1/eval/dataset") {
       api.datasetCalls++;
-      return json(DATASET);
+      return json(dataset);
     }
     const m = /^\/api\/v1\/eval\/runs\/([^/]+)$/.exec(url);
     if (!m) throw new Error(url);
@@ -172,4 +172,23 @@ test("Open in Ask is disabled with the tooltip while the repo is indexing", asyn
   await mount();
   fireEvent.click(screen.getByRole("button", { name: "Expand t02" }));
   assert.equal(screen.getAllByText("Open in Ask")[0].getAttribute("title"), "Ask works once the index is ready");
+});
+
+test("a draft question set adds the warning line above the overview", async () => {
+  stub({}, [READY("social-network")], { ...DATASET, status: "draft" });
+  await mount();
+  assert.ok(screen.getByText("The question set is still a draft"));
+});
+
+test("a compared run that lacks a config shows dashes for it, never NaN, and no changed badge for it", async () => {
+  stub({ [OLD.id]: () => json(runPayload(OLD.id, { configs: ["naive", "hybrid"] })) });
+  await mount({ compare: OLD });
+  fireEvent.click(screen.getAllByRole("radio", { name: "Table" })[0]);
+  const row = screen.getByRole("row", { name: /^graph/ });
+  assert.ok(
+    within(row)
+      .getAllByRole("cell")
+      .some((c) => c.textContent === "\u2014"),
+  );
+  assert.doesNotMatch(document.body.textContent, /NaN/);
 });

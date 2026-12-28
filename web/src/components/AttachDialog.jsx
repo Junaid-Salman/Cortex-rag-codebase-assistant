@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { attachRepo, getRepo } from "../api/endpoints.js";
 import { describeAttachError } from "../lib/errorCopy.js";
 import Button from "./Button.jsx";
+import CopyText from "./CopyText.jsx";
 import Dialog from "./Dialog.jsx";
 import Field from "./Field.jsx";
 import StatusBanner from "./StatusBanner.jsx";
@@ -122,7 +123,11 @@ export default function AttachDialog({ initialTag = "", onClose, onAttached }) {
             ) : null}
             {problem && problem.field === null && problem.kind !== "confirm" ? (
               <StatusBanner tone="danger" icon="alert" title={problem.message} role="alert">
-                {problem.hint ? <p>{problem.hint}</p> : null}
+                {problem.hint ? (
+                  <p>
+                    <CopyText text={problem.hint} />
+                  </p>
+                ) : null}
               </StatusBanner>
             ) : null}
             <div className={styles.actions}>

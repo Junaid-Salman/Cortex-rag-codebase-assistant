@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import AttachDialog from "../components/AttachDialog.jsx";
 import Button from "../components/Button.jsx";
+import CopyText from "../components/CopyText.jsx";
 import { PlusIcon } from "../components/icons/index.js";
 import IndexForm from "../components/IndexForm.jsx";
 import JobPanel from "../components/JobPanel.jsx";
@@ -20,7 +21,11 @@ function LoadError({ error }) {
   const copy = getCopy(error?.code, "default", error);
   return (
     <StatusBanner tone="danger" icon="alert" title={copy.title} role="alert">
-      {copy.body ? <p>{copy.body}</p> : null}
+      {copy.body ? (
+        <p>
+          <CopyText text={copy.body} />
+        </p>
+      ) : null}
     </StatusBanner>
   );
 }
@@ -96,7 +101,11 @@ export default function ReposScreen() {
         {jobs.twinError ? (
           <StatusBanner tone="danger" icon="alert" title="The text-split baseline didn't start" role="alert">
             <p>{twinCopy.title}</p>
-            {twinCopy.body ? <p>{twinCopy.body}</p> : null}
+            {twinCopy.body ? (
+              <p>
+                <CopyText text={twinCopy.body} />
+              </p>
+            ) : null}
             <Button variant="secondary" onClick={jobs.retryTwin}>
               Try again
             </Button>

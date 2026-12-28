@@ -3,6 +3,7 @@ import { graphByFile, graphBySymbol } from "../api/endpoints.js";
 import { getCopy } from "../lib/errorCopy.js";
 import { focusKey, symbolContaining } from "../lib/graphFocus.js";
 import Button from "./Button.jsx";
+import CopyText from "./CopyText.jsx";
 import GraphDiagram from "./GraphDiagram.jsx";
 import { GraphIcon } from "./icons/index.js";
 import StateCard from "./StateCard.jsx";
@@ -157,7 +158,11 @@ export default function GraphPanel({ tag, focus, twin = null, onOpen, onSymbol, 
     const copy = getCopy(error.code, "default", error);
     return (
       <StatusBanner tone="danger" icon="alert" title={copy.title} role="alert">
-        {copy.body ? <p>{copy.body}</p> : null}
+        {copy.body ? (
+          <p>
+            <CopyText text={copy.body} />
+          </p>
+        ) : null}
       </StatusBanner>
     );
   }

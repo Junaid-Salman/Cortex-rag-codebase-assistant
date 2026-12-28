@@ -7,6 +7,7 @@ import userEvent from "@testing-library/user-event";
 import App from "./App.jsx";
 import { clearCodeCache } from "./lib/codeCache.js";
 import { READY } from "./test/fakeApi.js";
+import { ANSWER_LIST, DATASET, REVIEW_TEXT, RUN_LIST, answerSetPayload, runPayload } from "./test/fakeEval.js";
 import { stubJobsApi } from "./test/fakeJobs.js";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
@@ -142,6 +143,82 @@ test("keyboard-only walk: Repos -> Ask -> citation chip -> code viewer -> functi
   assert.equal(screen.queryByRole("dialog"), null);
   assert.equal(document.activeElement, attach, "focus returned to the button that opened it");
 }, 15000); // ~60 userEvent key presses: 5+ s on a loaded machine, over Vitest's 5 s default
+
+/** The Lab's read-only routes on top of the jobs API stub. */
+function mockLabApi() {
+  const api = stubJobsApi({ repos: [READY("t")] });
+  const base = api.extra;
+  api.extra = (url, init) => {
+    if (url === "/api/v1/eval/runs") return json({ runs: RUN_LIST });
+    if (url === "/api/v1/eval/dataset") return json(DATASET);
+    if (url === "/api/v1/eval/answers") return json({ answerSets: ANSWER_LIST });
+    if (url === "/api/v1/eval/review") return json({ text: REVIEW_TEXT });
+    let m = /^\/api\/v1\/eval\/answers\/([^/]+)$/.exec(url);
+    if (m) return json(answerSetPayload(decodeURIComponent(m[1])));
+    m = /^\/api\/v1\/eval\/runs\/([^/]+)$/.exec(url);
+    if (m) return json(runPayload(decodeURIComponent(m[1])));
+    return base(url, init);
+  };
+  return api;
+}
+const hashTo = async (hash) => {
+  act(() => {
+    window.location.hash = hash;
+  });
+  await new Promise((r) => setTimeout(r, 0));
+  await settle();
+};
+
+test("keyboard-only walk of the Lab: rail link, sub-nav, run select, k switch, chart/table toggle, row expand, prev/next, context disclosure", async () => {
+  mockLabApi();
+  render(<App />);
+  await settle();
+
+  // Rail: the Lab link is a real link in the tab order.
+  const lab = await tabTo((el) => el.tagName === "A" && el.textContent === "Lab", "the Lab rail link");
+  assert.equal(lab.getAttribute("href"), "#/lab");
+  await hashTo("#/lab/retrieval"); // what Enter on the link does
+  await settle();
+
+  // Sub-nav links, then the top-bar controls.
+  const nav = screen.getByRole("navigation", { name: "Lab views" });
+  const answersLink = await tabTo((el) => nav.contains(el) && el.textContent === "Answers", "the Answers sub-nav link");
+  assert.equal(answersLink.getAttribute("aria-current"), null);
+  const run = await tabTo(
+    (el) => el.tagName === "SELECT" && el.closest("label")?.textContent.includes("Run"),
+    "the run select",
+  );
+  assert.ok(run.value);
+  await tabTo((el) => el.getAttribute?.("role") === "radio" && el.textContent === "k = 5", "the k switch");
+  await userEvent.keyboard("{Enter}");
+
+  // Chart / Table toggle: Enter on "Table" swaps the chart for a table with the same numbers.
+  const table = await tabTo(
+    (el) => el.getAttribute?.("role") === "radio" && el.textContent === "Table",
+    "a Table toggle",
+  );
+  await userEvent.keyboard("{Enter}");
+  assert.equal(table.getAttribute("aria-checked"), "true");
+  assert.ok(screen.getAllByRole("table").length >= 1);
+
+  // A question row expands with the keyboard and the panel opens.
+  const expand = await tabTo((el) => el.getAttribute?.("aria-label") === "Expand t02", "the t02 expand button");
+  await userEvent.keyboard("{Enter}");
+  assert.equal(expand.getAttribute("aria-expanded"), "true");
+  assert.ok(screen.getByRole("region", { name: "Details for t02" }));
+
+  // Answers: prev / next are links in the tab order, and a context disclosure opens by keyboard.
+  await hashTo("#/lab/answers/t02");
+  const prev = await tabTo((el) => el.tagName === "A" && el.textContent === "\u2190 s02", "the previous-question link");
+  assert.equal(prev.getAttribute("href"), "#/lab/answers/s02");
+  await tabTo((el) => el.tagName === "A" && el.textContent === "c01 \u2192", "the next-question link");
+  const context = await tabTo(
+    (el) => el.tagName === "BUTTON" && /Context the model saw/.test(el.textContent),
+    "a context disclosure",
+  );
+  await userEvent.keyboard("{Enter}");
+  assert.equal(context.getAttribute("aria-expanded"), "true");
+}, 30000); // its own test, so the Repos/Ask walk above keeps its 15 s budget
 
 test("Esc on the re-index confirmation closes it and returns focus to Start indexing", async () => {
   const api = mockApi();

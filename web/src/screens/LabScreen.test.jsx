@@ -130,6 +130,7 @@ test("no runs: an empty card on the Retrieval view only", async () => {
   setup({ runs: [] });
   await mount();
   assert.ok(screen.getByRole("heading", { name: "No eval runs yet" }));
+  assert.ok(screen.getByText("$ npm run eval"));
   await goto("#/lab/review");
   assert.equal(screen.queryByRole("heading", { name: "No eval runs yet" }), null);
   assert.ok(await screen.findByRole("heading", { name: "Answer review" }));
@@ -196,4 +197,28 @@ test("LabScreen renders its own <main> with the class it is given", async () => 
   );
   await flush();
   assert.ok(document.querySelector("main.scroller[data-route='lab']"));
+});
+
+test("Supabase paused and Ollama down: the Lab still renders its data (it reads local files only)", async () => {
+  const api = setup();
+  api.health = { ok: false, ollama: { up: false, models: {} }, supabase: { up: false } };
+  await mount();
+  assert.ok(screen.getByText(/Measured on one repo/));
+  assert.ok(screen.getByRole("combobox", { name: "Run" }));
+  assert.equal(screen.queryByRole("alert"), null);
+});
+
+test("a single polite status announces the whole view: loading, then loaded", async () => {
+  setup();
+  render(
+    <AppProviders>
+      <Shell />
+    </AppProviders>,
+  );
+  const live = () => document.querySelectorAll('[aria-live="polite"]');
+  assert.equal(live().length, 1, "one live region on the Lab, not one per panel");
+  assert.equal(live()[0].textContent, "Loading Retrieval\u2026");
+  await flush();
+  assert.equal(live().length, 1);
+  assert.equal(live()[0].textContent, "Retrieval loaded");
 });
