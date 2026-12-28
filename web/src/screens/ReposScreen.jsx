@@ -8,6 +8,7 @@ import RepoCard from "../components/RepoCard.jsx";
 import StateCard from "../components/StateCard.jsx";
 import StatusBanner from "../components/StatusBanner.jsx";
 import TypedConfirm from "../components/TypedConfirm.jsx";
+import { clearTagCache } from "../lib/codeCache.js";
 import { useAsk } from "../state/useAsk.js";
 import { useJobs } from "../state/useJobs.js";
 import { useRepos } from "../state/useRepos.js";
@@ -104,7 +105,15 @@ export default function ReposScreen() {
         />
       </aside>
 
-      {attaching ? <AttachDialog onClose={() => setAttaching(false)} onAttached={() => void refresh()} /> : null}
+      {attaching ? (
+        <AttachDialog
+          onClose={() => setAttaching(false)}
+          onAttached={(entry) => {
+            if (entry?.tag) clearTagCache(entry.tag); // a new folder: cached file text and `stale` flags are void
+            void refresh();
+          }}
+        />
+      ) : null}
       {jobs.twinConfirm ? (
         <TypedConfirm
           title={`Re-index “${jobs.twinConfirm.tag}”?`}

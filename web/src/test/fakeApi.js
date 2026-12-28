@@ -45,7 +45,8 @@ export function stubApi({ repos = [], health = HEALTH_OK } = {}) {
       api.calls.push(url);
       if (api.down) throw new TypeError("Failed to fetch");
       if (url === "/api/v1/health") return new Response(JSON.stringify(api.health));
-      if (url === "/api/v1/repos") return new Response(JSON.stringify({ repos: api.repos }));
+      if (url === "/api/v1/repos" && (init?.method ?? "GET") === "GET")
+        return new Response(JSON.stringify({ repos: api.repos }));
       if (url === "/api/v1/index-jobs" && (init?.method ?? "GET") === "GET")
         return new Response(JSON.stringify({ jobs: api.jobs }));
       if (url === "/api/v1/ask/status") return new Response(JSON.stringify(api.askStatus));

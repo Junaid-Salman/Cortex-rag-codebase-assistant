@@ -85,6 +85,15 @@ export default function AskProvider({ children }) {
     };
   }, []);
 
+  // While a "busy elsewhere" notice is up and we are not answering, look again every few seconds so the lock lifts
+  // when the other ask ends (another tab, or our own just-stopped ask finishing on the server).
+  const blockedByOther = otherAsk !== null && !isAnswering;
+  useEffect(() => {
+    if (!blockedByOther) return undefined;
+    const timer = setInterval(() => void checkStatus(), POLL_MS);
+    return () => clearInterval(timer);
+  }, [blockedByOther, checkStatus]);
+
   const cancelWait = useCallback(() => {
     if (queueRef.current) clearTimeout(queueRef.current.timer);
     queueRef.current = null;
@@ -138,6 +147,7 @@ export default function AskProvider({ children }) {
         if (event === "retrieval") {
           run.askId = data.askId ?? null;
           if (run.askId) rememberAsk(run.askId, text);
+          setOtherAsk(null); // our own ask holds the lock now; nothing else is blocking
           run.sources = Array.isArray(data.sources) ? data.sources : [];
           run.warnings = Array.isArray(data.warnings) ? data.warnings : [];
           dispatch({ type: "retrieval", data });

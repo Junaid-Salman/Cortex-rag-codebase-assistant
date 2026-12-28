@@ -22,6 +22,7 @@ export async function readSse(response, { onEvent, onActivity, signal }) {
   if (signal?.aborted) onAbort();
   signal?.addEventListener("abort", onAbort, { once: true });
 
+  let finished = false; // the server ended the stream normally
   let buffer = "";
   let eventName = "";
   let dataLines = [];
@@ -86,6 +87,7 @@ export async function readSse(response, { onEvent, onActivity, signal }) {
           buffer += "\n";
           drain();
         }
+        finished = true;
         break;
       }
       onActivity?.();
@@ -95,6 +97,9 @@ export async function readSse(response, { onEvent, onActivity, signal }) {
     }
   } finally {
     signal?.removeEventListener("abort", onAbort);
+    // Any abnormal exit (read error, abort, a handler that threw) must release the connection: an open reader
+    // keeps the server generating while it holds the one-ask-at-a-time lock.
+    if (!finished) reader.cancel().catch(() => {});
   }
 }
 

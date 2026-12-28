@@ -1,7 +1,7 @@
 import { test, beforeEach, afterEach, vi } from "vitest";
 import assert from "node:assert/strict";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { clearCodeCache } from "../lib/codeCache.js";
+import { clearCodeCache, clearTagCache } from "../lib/codeCache.js";
 import CodeViewer from "./CodeViewer.jsx";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
@@ -247,4 +247,20 @@ test("a failing graph lookup leaves plain code, no buttons", async () => {
   await mount({ file: "a.js", start: 3, end: 3 });
   assert.equal(screen.queryByRole("button", { name: /in the graph/ }), null);
   assert.equal(rows().length, AUTH.length);
+});
+
+test("M1: after clearTagCache the same file is fetched again (new text, new stale flag)", async () => {
+  let version = 1;
+  const calls = stub({
+    files: { "a.js": () => json(fileBody("a.js", [`version ${version}`], { stale: version === 2 })) },
+  });
+  const view = await mount({ file: "a.js", start: 1, end: 1 });
+  assert.match(document.querySelector("[data-line]").textContent, /version 1/);
+  view.unmount();
+  version = 2;
+  clearTagCache("t");
+  await mount({ file: "a.js", start: 1, end: 1 });
+  assert.match(document.querySelector("[data-line]").textContent, /version 2/);
+  assert.ok(screen.getByText("This file changed after it was indexed"));
+  assert.equal(calls.filter((u) => u.includes("/file")).length, 2);
 });

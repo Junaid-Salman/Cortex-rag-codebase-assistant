@@ -9,6 +9,17 @@ export function clearCodeCache() {
   symbolCache.clear();
 }
 
+/**
+ * Forget everything cached for one tag (files and symbols): after a re-index or a folder replace the cached text,
+ * `stale` flag and function list describe the old index. Other tags are untouched.
+ */
+export function clearTagCache(tag) {
+  const prefix = `${tag}\u0000`;
+  for (const cache of [fileCache, symbolCache]) {
+    for (const key of [...cache.keys()]) if (key.startsWith(prefix)) cache.delete(key);
+  }
+}
+
 /** Clamp a requested range into the file (a pure display rule). Returns [start, end] or null. */
 export function clampRange(start, end, total) {
   if (!Number.isInteger(start) || total < 1) return null;

@@ -5,7 +5,7 @@ import FileList from "../components/FileList.jsx";
 import GraphPanel from "../components/GraphPanel.jsx";
 import Button from "../components/Button.jsx";
 import Composer from "../components/Composer.jsx";
-import { PlusIcon } from "../components/icons/index.js";
+import { PlusIcon, RefreshIcon } from "../components/icons/index.js";
 import Message from "../components/Message.jsx";
 import StateCard from "../components/StateCard.jsx";
 import StatusBanner from "../components/StatusBanner.jsx";
@@ -185,6 +185,9 @@ export default function AskScreen() {
         {busyElsewhere ? (
           <StatusBanner tone="warning" icon="clock" title="Another question is being answered">
             <p>Cortex answers one question at a time. You can ask as soon as it finishes.</p>
+            <Button variant="secondary" icon={<RefreshIcon size={16} />} onClick={() => ask.checkStatus()}>
+              Check again
+            </Button>
           </StatusBanner>
         ) : null}
         {indexing ? (

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cancelJob, getJob, jobEvents, listJobs, startJob as postJob } from "../api/endpoints.js";
 import { isAbortError } from "../api/client.js";
+import { clearTagCache } from "../lib/codeCache.js";
 import { addIntent, claimIntent, dropIntent, loadIntents } from "../lib/twinIntents.js";
 import { JobsContext } from "./jobsContext.js";
 import { useRepos } from "./useRepos.js";
@@ -86,6 +87,7 @@ export default function JobsProvider({ children }) {
   const onEnd = useCallback(
     (final) => {
       update(final);
+      clearTagCache(final.tag); // its rows were rebuilt: cached files and function lists are out of date
       void refreshRef.current();
       if (final.status === "succeeded") maybeStartTwin(final);
       else if (final.chunker !== "naive") dropIntent(final.id); // a failed or cancelled AST job gets no twin
@@ -212,6 +214,7 @@ export default function JobsProvider({ children }) {
     const result = await cancelJob(current.id);
     // The stream will also deliver `end`; use the answer now so the card turns Partial at once.
     update(result.job);
+    clearTagCache(current.tag); // half-written rows
     if (result.warnings?.includes("PARTIAL_TAG")) setNote("The last job was cancelled — re-index to finish it.");
     dropIntent(current.id);
     void refreshRef.current();

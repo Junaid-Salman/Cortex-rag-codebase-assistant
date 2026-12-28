@@ -509,3 +509,60 @@ test("opening a citation drives the graph panel; a function button in the viewer
   assert.ok(within(graph).getByRole("heading", { name: "protect" }));
   assert.ok(within(graph).getByRole("button", { name: /routes\/post\.js/ }));
 });
+
+test("H2: Ask re-enables after the other ask ends: 'Check again' looks right away", async () => {
+  const api = scripted();
+  api.askStatus = { busy: true, askId: "zz", tag: "t", startedAt: new Date().toISOString() };
+  await mount();
+  type("q");
+  assert.equal(screen.getByRole("button", { name: "Ask" }).disabled, true);
+  api.askStatus = { busy: false, askId: null, tag: null, startedAt: null };
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  assert.equal(screen.queryByText("Another question is being answered"), null);
+  assert.equal(screen.getByRole("button", { name: "Ask" }).disabled, false);
+});
+
+test("H2: without pressing anything the lock lifts within five seconds of the other ask ending", async () => {
+  const api = scripted();
+  api.askStatus = { busy: true, askId: "zz", tag: "t", startedAt: new Date().toISOString() };
+  await mount();
+  type("q");
+  await advance(5000);
+  assert.equal(screen.getByRole("button", { name: "Ask" }).disabled, true, "still busy");
+  api.askStatus = { busy: false, askId: null, tag: null, startedAt: null };
+  await advance(5000);
+  assert.equal(screen.getByRole("button", { name: "Ask" }).disabled, false);
+  assert.equal(screen.queryByText("Another question is being answered"), null);
+});
+
+test("H2: Stop -> Ask again (BUSY, finishing) recovers once the server frees the lock", async () => {
+  const api = scripted();
+  await mount();
+  await ask("first");
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  // The server still holds the lock of the stopped question.
+  api.askResponse = () =>
+    json(envelope("BUSY", { details: { tag: "t", askId: "held", startedAt: new Date().toISOString() } }), 409);
+  api.askStatus = { busy: true, askId: "held", tag: "t", startedAt: new Date().toISOString() };
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Ask again" }));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  assert.ok(screen.getByText("Finishing the stopped question"));
+  // The lock is released a few seconds later; no page reload needed.
+  api.askResponse = null;
+  api.askStatus = { busy: false, askId: null, tag: null, startedAt: null };
+  await advance(5000);
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  assert.equal(api.asks.length, 3, "the retry reached the API");
+  assert.ok(screen.getByText("Looking through the code…"));
+});

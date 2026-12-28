@@ -36,6 +36,7 @@ function setupApi({ status = { busy: false, askId: null, tag: null, startedAt: n
         api.stream = {
           send: (event, data) => controller.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)),
           ping: () => controller.enqueue(enc.encode(": ping\n\n")),
+          fail: () => controller.error(new TypeError("terminated")),
           close: () => controller.close(),
         };
         return new Response(body, { status: 200 });
@@ -360,4 +361,65 @@ test("isAnswering is true from submit until the answer ends", async () => {
   await send(api, "retrieval", RETRIEVAL);
   await send(api, "done", { answer: "x", seconds: 1, citationCheck: null });
   assert.equal(holder.current.isAnswering, false);
+});
+
+test("H1: the connection dying after retrieval and tokens ends in an error, not a stuck 'streaming'", async () => {
+  const api = setupApi();
+  await mount();
+  await startAsk();
+  await send(api, "retrieval", RETRIEVAL);
+  await send(api, "token", { text: "part of an answer" });
+  assert.equal(status(), "streaming");
+  assert.equal(holder.current.isAnswering, true);
+  await act(async () => {
+    api.stream.fail();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  assert.equal(status(), "error");
+  assert.equal(holder.current.state.error.code, "API_UNREACHABLE");
+  assert.equal(holder.current.isAnswering, false, "the repo switcher and Ask buttons unlock");
+  assert.equal(holder.current.state.answer, "part of an answer");
+  // Nothing left to stop, and a new question can start at once.
+  await act(async () => {
+    await holder.current.stop();
+  });
+  assert.equal(status(), "error");
+  await act(async () => {
+    holder.current.reset();
+  });
+  await startAsk({ tag: "t", question: "again?" });
+  assert.equal(api.calls.ask.length, 2);
+});
+
+test("H1: an event handler bug (a malformed event) ends the ask as an error instead of hanging", async () => {
+  const api = setupApi();
+  await mount();
+  await startAsk();
+  await send(api, "retrieval", RETRIEVAL);
+  await send(api, "token", null); // data: null makes the token handler throw
+  assert.equal(status(), "error");
+  assert.equal(holder.current.isAnswering, false);
+});
+
+test("H2: a busy status at load lifts by itself when the other ask ends (polled every 5 s)", async () => {
+  const api = setupApi({ status: { busy: true, askId: "z", tag: "t", startedAt: "x" } });
+  await mount();
+  assert.equal(holder.current.otherAsk.askId, "z");
+  await advance(5000);
+  assert.ok(holder.current.otherAsk, "still busy: still blocked");
+  api.status = { busy: false, askId: null, tag: null, startedAt: null };
+  await advance(5000);
+  assert.equal(holder.current.otherAsk, null);
+  const before = api.calls.status;
+  await advance(30000);
+  assert.equal(api.calls.status, before, "polling stops once nothing blocks");
+});
+
+test("H2: our own retrieval event clears a stale busy-elsewhere notice", async () => {
+  const api = setupApi({ status: { busy: true, askId: "z", tag: "t", startedAt: "x" } });
+  await mount();
+  assert.ok(holder.current.otherAsk);
+  await startAsk();
+  await send(api, "retrieval", RETRIEVAL);
+  assert.equal(holder.current.otherAsk, null);
 });

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { useEffect } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import AppProviders from "../AppProviders.jsx";
+import { fileCache } from "../lib/codeCache.js";
 import { useAsk } from "../state/useAsk.js";
 import { READY } from "../test/fakeApi.js";
 import { JOB, stubJobsApi } from "../test/fakeJobs.js";
@@ -136,4 +137,29 @@ test("the Ask screen's composer bar shows the job's 'Step n of N' while the tag 
   });
   assert.ok(screen.getByText("my-api is being indexed — you can ask once it finishes"));
   assert.ok(screen.getByText("Step 2 of 4"));
+});
+
+test("M1: attaching a folder forgets that tag's cached files only", async () => {
+  const api = stubJobsApi({ repos: [READY("social-network"), READY("other")] });
+  const base = api.extra;
+  api.extra = (url, init) => {
+    if (url === "/api/v1/repos" && init?.method === "POST")
+      return new Response(JSON.stringify(READY("social-network", { attached: true })), { status: 201 });
+    if (url === "/api/v1/repos/social-network") return new Response(JSON.stringify(READY("social-network")));
+    return base(url, init);
+  };
+  fileCache.set("social-network\u0000a.js", { path: "a.js" });
+  fileCache.set("other\u0000a.js", { path: "a.js" });
+  await mount();
+  fireEvent.click(screen.getByRole("button", { name: "Attach existing index" }));
+  const dialog = screen.getByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Index tag"), { target: { value: "social-network" } });
+  fireEvent.change(within(dialog).getByLabelText("Folder"), { target: { value: "/home/u/sn" } });
+  await act(async () => {
+    fireEvent.click(within(dialog).getByRole("button", { name: "Attach" }));
+  });
+  assert.equal(screen.queryByRole("dialog"), null, "attached and closed");
+  assert.equal(fileCache.has("social-network\u0000a.js"), false);
+  assert.equal(fileCache.has("other\u0000a.js"), true);
+  fileCache.clear();
 });

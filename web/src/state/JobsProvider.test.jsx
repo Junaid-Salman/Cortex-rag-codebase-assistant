@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { act, render, screen } from "@testing-library/react";
 import { READY } from "../test/fakeApi.js";
 import { JOB, envelope, stubJobsApi } from "../test/fakeJobs.js";
+import { fileCache, symbolCache } from "../lib/codeCache.js";
 import { loadIntents } from "../lib/twinIntents.js";
 import JobsProvider from "./JobsProvider.jsx";
 import ReposProvider from "./ReposProvider.jsx";
@@ -256,4 +257,32 @@ test("log events extend the log tail of the current job", async () => {
   await mount();
   await send(api, 0, "log", { stream: "stdout", line: "two" });
   assert.deepEqual(holder.current.job.logTail, ["one", "two"]);
+});
+
+test("M1: a job's end forgets that tag's cached files and function lists, and only that tag's", async () => {
+  const api = stubJobsApi({ repos: [READY("my-api"), READY("other")] });
+  api.jobs = [JOB()];
+  fileCache.set("my-api\u0000a.js", { path: "a.js" });
+  symbolCache.set("my-api\u0000a.js", []);
+  fileCache.set("other\u0000a.js", { path: "a.js" });
+  await mount();
+  assert.ok(fileCache.has("my-api\u0000a.js"), "kept while the job runs");
+  await send(api, 0, "end", JOB({ status: "succeeded", stage: "done", endedAt: new Date().toISOString() }));
+  assert.equal(fileCache.has("my-api\u0000a.js"), false);
+  assert.equal(symbolCache.has("my-api\u0000a.js"), false);
+  assert.equal(fileCache.has("other\u0000a.js"), true, "other tags are untouched");
+  fileCache.clear();
+  symbolCache.clear();
+});
+
+test("M1: cancelling a job also forgets its tag's cached files (the rows are half written)", async () => {
+  const api = stubJobsApi();
+  api.jobs = [JOB()];
+  fileCache.set("my-api\u0000a.js", { path: "a.js" });
+  await mount();
+  await act(async () => {
+    await holder.current.cancel();
+  });
+  assert.equal(fileCache.has("my-api\u0000a.js"), false);
+  fileCache.clear();
 });

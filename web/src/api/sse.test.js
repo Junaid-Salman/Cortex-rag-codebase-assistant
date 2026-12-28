@@ -231,3 +231,50 @@ test("withWatchdog.stop() prevents the timeout", () => {
   vi.advanceTimersByTime(5000);
   assert.equal(fired, 0);
 });
+
+/** A Response whose reader we can observe: `cancelled()` says whether the stream was cancelled. */
+function observed(chunks, { failAfter = false } = {}) {
+  let cancelled = false;
+  let i = 0;
+  const body = new ReadableStream({
+    pull(controller) {
+      if (i < chunks.length) controller.enqueue(chunks[i++]);
+      else if (failAfter) controller.error(new TypeError("terminated"));
+      else controller.close();
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  return { response: new Response(body), cancelled: () => cancelled };
+}
+
+test("H1: a handler that throws cancels the reader, so the server stops generating", async () => {
+  const { response, cancelled } = observed([
+    enc.encode('event: token\ndata: {"text":"a"}\n\n'),
+    enc.encode(": ping\n\n"),
+  ]);
+  await assert.rejects(
+    readSse(response, {
+      onEvent: () => {
+        throw new Error("handler bug");
+      },
+    }),
+    /handler bug/,
+  );
+  assert.equal(cancelled(), true);
+});
+
+test("H1: a network error mid-stream is API_UNREACHABLE after the events already delivered", async () => {
+  const { response, cancelled } = observed([enc.encode('event: token\ndata: {"text":"a"}\n\n')], { failAfter: true });
+  const events = [];
+  await assert.rejects(readSse(response, { onEvent: (e, d) => events.push([e, d]) }), { code: "API_UNREACHABLE" });
+  assert.deepEqual(events, [["token", { text: "a" }]]);
+  void cancelled; // an errored stream has nothing left to cancel
+});
+
+test("a stream the server ends normally is not cancelled", async () => {
+  const { response, cancelled } = observed([enc.encode('event: done\ndata: {"answer":"x"}\n\n')]);
+  await readSse(response, { onEvent() {} });
+  assert.equal(cancelled(), false);
+});

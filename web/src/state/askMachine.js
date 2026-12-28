@@ -101,14 +101,19 @@ export function askReducer(state, action) {
         error: toErrorInfo(action.error),
       };
 
-    case "http-error":
-      if (state.status !== "retrieving" && state.status !== "cancelling") return state;
+    case "http-error": {
+      // A failure that is not a stream event: a 4xx/5xx before the stream opened (`BUSY` and friends), or the
+      // connection dying mid-answer (`API_UNREACHABLE`). Accepted in every active status so the card never sticks.
+      if (!isActive(state)) return state;
+      // BUSY is a refusal of a question that never started: only before `retrieval` (no askId yet).
+      const refused = action.error?.code === "BUSY" && state.askId === null;
       return {
         ...state,
-        status: action.error?.code === "BUSY" ? "busy" : "error",
+        status: refused ? "busy" : "error",
         error: toErrorInfo(action.error),
-        finishing: action.error?.code === "BUSY" && Boolean(action.finishing),
+        finishing: refused && Boolean(action.finishing),
       };
+    }
 
     case "cancel-requested":
       if (!["retrieving", "waiting", "streaming"].includes(state.status)) return state;

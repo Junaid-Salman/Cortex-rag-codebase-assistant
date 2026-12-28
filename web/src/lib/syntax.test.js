@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { clampRange } from "./codeCache.js";
+import { clampRange, clearTagCache, fileCache, symbolCache } from "./codeCache.js";
 import { classifyToken, grammarFor } from "./syntax.js";
 
 test("grammar comes from the extension; the API language is only a fallback", () => {
@@ -37,4 +37,22 @@ test("clampRange keeps ranges inside the file", () => {
   assert.deepEqual(clampRange(5, undefined, 20), [5, 5]);
   assert.equal(clampRange(null, null, 20), null);
   assert.equal(clampRange(1, 2, 0), null);
+});
+
+test("M1: clearTagCache forgets one tag's files and symbols and leaves other tags alone", () => {
+  for (const tag of ["a", "ab", "b"]) {
+    fileCache.set(`${tag}\u0000x.js`, { tag });
+    symbolCache.set(`${tag}\u0000x.js`, []);
+  }
+  clearTagCache("a");
+  assert.deepEqual(
+    [...fileCache.keys()].sort(),
+    ["ab\u0000x.js", "b\u0000x.js"],
+    "'ab' is not matched by the prefix 'a'",
+  );
+  assert.deepEqual([...symbolCache.keys()].sort(), ["ab\u0000x.js", "b\u0000x.js"]);
+  clearTagCache("nope");
+  assert.equal(fileCache.size, 2);
+  fileCache.clear();
+  symbolCache.clear();
 });

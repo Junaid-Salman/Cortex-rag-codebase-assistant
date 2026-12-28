@@ -148,3 +148,41 @@ test("isActive covers the in-flight statuses only", () => {
 test("unknown actions leave the state alone", () => {
   assert.equal(askReducer(initialAskState, { type: "nope" }), initialAskState);
 });
+
+test("H1: http-error (the connection dying mid-answer) ends waiting and streaming as an error", () => {
+  const dead = {
+    type: "http-error",
+    error: { status: 0, code: "API_UNREACHABLE", message: "Cortex's API isn't reachable." },
+  };
+  for (const actions of [
+    [submit, retrieval],
+    [submit, retrieval, { type: "token", text: "part" }],
+  ]) {
+    const s = run([...actions, dead]);
+    assert.equal(s.status, "error");
+    assert.equal(s.error.code, "API_UNREACHABLE");
+    assert.equal(isActive(s), false, "no longer answering");
+    assert.equal(s.answer, actions.length === 3 ? "part" : "", "the partial answer and sources are kept");
+    assert.equal(s.sources.length, 1);
+  }
+  assert.equal(run([submit, retrieval, { type: "cancel-requested" }, dead]).status, "error", "also while cancelling");
+});
+
+test("H1: BUSY only means 'refused' before retrieval; after it, it is an ordinary error", () => {
+  const busy = {
+    type: "http-error",
+    error: { status: 409, code: "BUSY", message: "busy", details: { askId: "z" } },
+    finishing: true,
+  };
+  assert.equal(run([submit, busy]).status, "busy");
+  assert.equal(run([submit, busy]).finishing, true);
+  const late = run([submit, retrieval, busy]);
+  assert.equal(late.status, "error");
+  assert.equal(late.finishing, false);
+});
+
+test("http-error is ignored when nothing is in flight", () => {
+  assert.equal(run([{ type: "http-error", error: { code: "API_UNREACHABLE" } }]), initialAskState);
+  const done = run([submit, retrieval, { type: "done", data: { answer: "x" } }]);
+  assert.equal(run([{ type: "http-error", error: { code: "API_UNREACHABLE" } }], done).status, "done");
+});
