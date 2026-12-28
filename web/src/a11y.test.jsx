@@ -141,7 +141,7 @@ test("keyboard-only walk: Repos -> Ask -> citation chip -> code viewer -> functi
   await settle();
   assert.equal(screen.queryByRole("dialog"), null);
   assert.equal(document.activeElement, attach, "focus returned to the button that opened it");
-});
+}, 15000); // ~60 userEvent key presses: 5+ s on a loaded machine, over Vitest's 5 s default
 
 test("Esc on the re-index confirmation closes it and returns focus to Start indexing", async () => {
   const api = mockApi();
