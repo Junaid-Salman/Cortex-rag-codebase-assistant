@@ -3,25 +3,49 @@
 
 const clamp01 = (v) => (typeof v === "number" && Number.isFinite(v) ? Math.min(Math.max(v, 0), 1) : null);
 
+export const BAR_WIDTH = 26;
+export const BAR_GAP = 6; // between bars of one group
+export const MIN_GROUP_GAP = 40; // between groups; they spread out beyond this when the plot is wider
+
+const groupWidthOf = (configs, barWidth) => configs * barWidth + Math.max(configs - 1, 0) * BAR_GAP;
+
+/** The narrowest plot that still gives every bar its full width and every group 40 of air. */
+export const minPlotWidth = (groups, configs) =>
+  groups * groupWidthOf(configs, BAR_WIDTH) + Math.max(groups - 1, 0) * MIN_GROUP_GAP;
+
 /**
- * Grouped vertical bars: one group per metric, one bar per config (in the given order), bottom-aligned.
+ * Grouped vertical bars: one group per metric, one bar per config (in the given order), bottom-aligned. Bars keep
+ * their Figma size (26 wide, 6 apart); the groups are spread evenly across `width` (first at 0, last ending at
+ * `width`, space-between) and never closer than 40. Only when the plot is narrower than that do the bars shrink.
  * `values[metric][config]` is 0-1 (the hit rate is shown as a % by the caller, the geometry is still 0-1).
  * @param {{ metrics: string[], configs: string[], values: Record<string, Record<string, number | null | undefined>>,
- *   width: number, height: number, groupGap?: number, barGap?: number, labelGap?: number }} p
+ *   width: number, height: number, labelGap?: number }} p
  * @returns {{ groups: { metric: string, x: number, width: number, bars: { config: string, value: number, x: number,
  *   y: number, width: number, height: number, labelX: number, labelY: number }[] }[] }}
  */
-export function groupedBars({ metrics, configs, values, width, height, groupGap = 40, barGap = 6, labelGap = 4 }) {
-  const gaps = Math.max(metrics.length - 1, 0) * groupGap;
-  const groupWidth = metrics.length ? Math.max((width - gaps) / metrics.length, 0) : 0;
-  const barWidth = configs.length ? Math.max((groupWidth - (configs.length - 1) * barGap) / configs.length, 0) : 0;
+export function groupedBars({ metrics, configs, values, width, height, labelGap = 4 }) {
+  const n = metrics.length;
+  const c = configs.length;
+  let barWidth = BAR_WIDTH;
+  let groupWidth = groupWidthOf(c, barWidth);
+  let step = 0; // distance from one group's left edge to the next one's
+  if (n > 1) {
+    const gap = (width - n * groupWidth) / (n - 1);
+    if (gap >= MIN_GROUP_GAP) step = groupWidth + gap;
+    else {
+      // Too narrow for full-size bars: keep the 40 gaps and shrink the bars.
+      groupWidth = Math.max((width - (n - 1) * MIN_GROUP_GAP) / n, 0);
+      barWidth = c ? Math.max((groupWidth - (c - 1) * BAR_GAP) / c, 0) : 0;
+      step = groupWidth + MIN_GROUP_GAP;
+    }
+  }
   const groups = metrics.map((metric, g) => {
-    const x = g * (groupWidth + groupGap);
+    const x = g * step;
     const bars = [];
-    configs.forEach((config, c) => {
+    configs.forEach((config, i) => {
       const value = clamp01(values?.[metric]?.[config]);
       if (value === null) return;
-      const barX = x + c * (barWidth + barGap);
+      const barX = x + i * (barWidth + BAR_GAP);
       const h = value * height;
       bars.push({
         config,

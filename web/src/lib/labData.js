@@ -1,6 +1,14 @@
 // Pure helpers for the Lab tab: ordering, formatting, deltas, marks, route parsing and the review-table lookup.
 // The API already aggregates (docs/api.md "Eval data"); nothing here re-scores. No React, no fetch.
 
+/** The four retrieval metrics in chart order, with their display names. */
+export const METRICS = [
+  { key: "hit", label: "Hit rate" },
+  { key: "recall", label: "Recall" },
+  { key: "precision", label: "Precision" },
+  { key: "mrr", label: "MRR" },
+];
+
 const CONFIG_ORDER = ["naive", "ast", "graph", "hybrid"];
 const TYPE_ORDER = ["semantic", "structural", "cross-file"];
 const MINUS = "\u2212";
@@ -22,16 +30,19 @@ export const orderConfigs = (list) => orderBy(CONFIG_ORDER, list);
 /** Question types in display order: semantic, structural, cross-file, then unknown ones as given. */
 export const orderTypes = (list) => orderBy(TYPE_ORDER, list);
 
+// `(0.825).toFixed(2)` is "0.82" (the double is just below .825); people expect 0.83, so nudge before rounding.
+const fixed2 = (v) => (Math.round(v * 100 + 1e-9 * Math.sign(v)) / 100).toFixed(2);
+
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 
 /** "100%" for the hit rate, two decimals for the rest, an em dash for a missing value. */
 export function formatMetric(name, value) {
   if (!isNum(value)) return "\u2014";
-  return name === "hit" ? `${Math.round(value * 100)}%` : value.toFixed(2);
+  return name === "hit" ? `${Math.round(value * 100)}%` : fixed2(value);
 }
 
 const signed = (diff) => {
-  const text = Math.abs(diff).toFixed(2);
+  const text = fixed2(Math.abs(diff));
   if (Number(text) === 0) return null; // rounds to nothing: not worth a sign
   return `${diff > 0 ? "+" : MINUS}${text}`;
 };

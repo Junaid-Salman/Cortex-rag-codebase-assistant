@@ -5,14 +5,12 @@ import AppProviders from "../AppProviders.jsx";
 import Shell from "../Shell.jsx";
 import { clearEvalCache } from "../lib/evalCache.js";
 import { READY, stubApi } from "../test/fakeApi.js";
+import { RUN_LIST, runPayload } from "../test/fakeEval.js";
 import LabScreen from "./LabScreen.jsx";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
 
-const RUNS = [
-  { id: "eval-2026-10-16T11-54-48-975Z", createdAt: "2026-10-16T11:54:48.975Z", repo: "social-network", status: "reviewed", ks: [5, 10], configs: ["naive", "ast", "hybrid", "graph"] },
-  { id: "eval-2026-10-15T16-13-49-031Z", createdAt: "2026-10-15T16:13:49.031Z", repo: "social-network", status: "reviewed", ks: [5, 10], configs: ["naive", "ast", "hybrid", "graph"] },
-]; // prettier-ignore
+const RUNS = RUN_LIST;
 const DATASET = {
   status: "reviewed",
   repo: "social-network",
@@ -22,11 +20,16 @@ const DATASET = {
 /** Stub the shell calls plus the two eval routes; `api.evalCalls` counts requests per route. */
 function setup({ runs = RUNS, runsResponse } = {}) {
   const api = stubApi({ repos: [READY("a")] });
-  api.evalCalls = { runs: 0, dataset: 0 };
+  api.evalCalls = { runs: 0, dataset: 0, run: 0 };
   api.extra = (url) => {
     if (url === "/api/v1/eval/runs") {
       api.evalCalls.runs++;
       return runsResponse ? runsResponse() : json({ runs });
+    }
+    const m = /^\/api\/v1\/eval\/runs\/([^/]+)$/.exec(url);
+    if (m) {
+      api.evalCalls.run++;
+      return json(runPayload(decodeURIComponent(m[1])));
     }
     if (url === "/api/v1/eval/dataset") {
       api.evalCalls.dataset++;
@@ -156,12 +159,12 @@ test("the Lab has no health pill, and keeps the shared TopBar out", async () => 
   assert.equal(document.querySelectorAll("header").length, 1, "only the Lab's own top bar");
 });
 
-test("Reload data refetches every mounted eval resource (runs, dataset) exactly once", async () => {
+test("Reload data refetches every mounted eval resource (runs, dataset, the selected run) exactly once", async () => {
   const api = setup();
   await mount();
-  assert.deepEqual(api.evalCalls, { runs: 1, dataset: 1 });
+  assert.deepEqual(api.evalCalls, { runs: 1, dataset: 1, run: 1 });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Reload data" })));
-  assert.deepEqual(api.evalCalls, { runs: 2, dataset: 2 });
+  assert.deepEqual(api.evalCalls, { runs: 2, dataset: 2, run: 2 });
 });
 
 test("LabScreen renders its own <main> with the class it is given", async () => {

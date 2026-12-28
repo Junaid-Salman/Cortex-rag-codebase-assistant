@@ -1,0 +1,17 @@
+.skeleton {
+  height: 240px;
+  border-radius: var(--radius-16);
+  background: var(--surface-2);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-16);
+}
+
+.charts {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-16);
+}

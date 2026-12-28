@@ -1,0 +1,54 @@
+.card {
+  flex: none;
+  width: 380px;
+}
+
+.svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.head {
+  fill: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.name {
+  fill: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.value {
+  fill: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.track {
+  fill: var(--surface-2);
+}
+
+.fill {
+  fill: var(--text-muted); /* a config with no series token still draws */
+}
+
+.fill[data-config="naive"] {
+  fill: var(--series-naive);
+}
+
+.fill[data-config="ast"] {
+  fill: var(--series-ast);
+}
+
+.fill[data-config="graph"] {
+  fill: var(--series-graph);
+}
+
+.fill[data-config="hybrid"] {
+  fill: var(--series-hybrid);
+}

@@ -39,6 +39,7 @@ test("formatMetric: hit as a percent, others with two decimals, a dash when miss
   assert.equal(formatMetric("hit", 1), "100%");
   assert.equal(formatMetric("hit", 0.8), "80%");
   assert.equal(formatMetric("recall", 0.9875), "0.99");
+  assert.equal(formatMetric("recall", 0.825), "0.83", "half rounds up despite the double being just below .825");
   assert.equal(formatMetric("mrr", 0.9), "0.90");
   assert.equal(formatMetric("precision", undefined), "\u2014");
   assert.equal(formatMetric("recall", NaN), "\u2014");

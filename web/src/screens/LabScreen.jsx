@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { getEvalDataset, listEvalRuns } from "../api/endpoints.js";
 import ErrorCard from "../components/ErrorCard.jsx";
+import CommandBox from "../components/CommandBox.jsx";
 import LabTopBar from "../components/LabTopBar.jsx";
 import Button from "../components/Button.jsx";
 import Segmented from "../components/Segmented.jsx";
@@ -11,6 +12,7 @@ import { reloadEval } from "../lib/evalCache.js";
 import { caveatText, defaultRun, kKey, runLabel } from "../lib/labData.js";
 import { useLabRoute } from "../lib/useHashRoute.js";
 import { useEvalResource } from "../state/useEvalResource.js";
+import LabRetrieval from "./LabRetrieval.jsx";
 import styles from "./LabScreen.module.css";
 
 const RUN_KEY = "cortex.lab.run";
@@ -119,7 +121,11 @@ export default function LabScreen({ mainClassName }) {
       <>
         {list.length === 0 ? (
           <StateCard title="No eval runs yet">
-            Run the evaluation from the command line (npm run eval) and its results will show up here.
+            <p>
+              Run the evaluation from the command line and its results will show up here. It needs live Supabase and
+              Ollama, and it writes to src/eval/results/.
+            </p>
+            <CommandBox command="npm run eval" />
           </StateCard>
         ) : (
           <>
@@ -130,9 +136,7 @@ export default function LabScreen({ mainClassName }) {
               </StatusBanner>
             ) : null}
             {dataset.status === "error" ? <ErrorCard error={dataset.error} context="eval" /> : null}
-            <p className={styles.placeholder} data-testid="lab-retrieval">
-              Retrieval charts for {run ? runLabel(run) : "the selected run"}, k = {k}.
-            </p>
+            {run ? <LabRetrieval run={run} compare={compare} k={k} /> : null}
           </>
         )}
       </>
