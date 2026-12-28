@@ -7,6 +7,12 @@ import FileChip from "../components/FileChip.jsx";
 import StateCard from "../components/StateCard.jsx";
 import StatusBanner from "../components/StatusBanner.jsx";
 import { orderAnswerSets } from "../lib/labData.js";
+import { getEvalReview } from "../api/endpoints.js";
+import { RichInline } from "../components/ReviewText.jsx";
+import { getCopy } from "../lib/errorCopy.js";
+import { parseRich } from "../lib/markdown.js";
+import { reviewRowFor } from "../lib/labData.js";
+import { useEvalResource } from "../state/useEvalResource.js";
 import { useOpenInAsk } from "../state/useOpenInAsk.js";
 import styles from "./LabAnswers.module.css";
 
@@ -20,6 +26,7 @@ export default function LabAnswers({ data, current, fallbackFrom }) {
   const { list, dataset } = data;
   const sets = orderAnswerSets(data.sets);
   const ask = useOpenInAsk(dataset.data?.repo);
+  const review = useEvalResource("review", getEvalReview);
 
   // An unknown or unanswered id in the URL is replaced (not pushed) by the question shown, and the note keeps saying
   // so after the URL no longer carries the old id (state set while rendering, from props, as React documents).
@@ -110,6 +117,42 @@ export default function LabAnswers({ data, current, fallbackFrom }) {
           ),
         )}
       </div>
+      <ReviewStrip review={review} id={current} />
     </>
+  );
+}
+
+/** The per-question note from review.md (Q36): the legacy and cited cells inline, and a link to the whole review. */
+function ReviewStrip({ review, id }) {
+  if (review.status === "error") {
+    if (review.error?.code === "NOT_FOUND") return null; // no review file: no strip, no noise
+    const copy = getCopy(review.error?.code, "review", review.error);
+    return (
+      <p className={styles.reviewError}>
+        {copy.title}{" "}
+        <button type="button" className={styles.retry} onClick={review.retry}>
+          Try again
+        </button>
+      </p>
+    );
+  }
+  const row = review.status === "ready" ? reviewRowFor(review.data?.text, id) : null;
+  if (!row) return null;
+  return (
+    <aside className={styles.strip} aria-label={`Review notes for ${id}`}>
+      <span className={styles.dot} aria-hidden="true" />
+      <div className={styles.stripText}>
+        <p className={styles.stripTitle}>Review notes for {id}</p>
+        <p>
+          <span className={styles.stripLabel}>Legacy:</span> <RichInline parts={parseRich(row.legacy)} />
+        </p>
+        <p>
+          <span className={styles.stripLabel}>Cited:</span> <RichInline parts={parseRich(row.cited)} />
+        </p>
+      </div>
+      <a className={styles.stripLink} href="#/lab/review">
+        Open the full review
+      </a>
+    </aside>
   );
 }

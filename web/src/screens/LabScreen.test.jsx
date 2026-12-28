@@ -5,7 +5,14 @@ import AppProviders from "../AppProviders.jsx";
 import Shell from "../Shell.jsx";
 import { clearEvalCache } from "../lib/evalCache.js";
 import { READY, stubApi } from "../test/fakeApi.js";
-import { ANSWER_LIST, DATASET as FAKE_DATASET, RUN_LIST, answerSetPayload, runPayload } from "../test/fakeEval.js";
+import {
+  ANSWER_LIST,
+  REVIEW_TEXT,
+  DATASET as FAKE_DATASET,
+  RUN_LIST,
+  answerSetPayload,
+  runPayload,
+} from "../test/fakeEval.js";
 import LabScreen from "./LabScreen.jsx";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
@@ -39,6 +46,7 @@ function setup({ runs = RUNS, runsResponse } = {}) {
       api.evalCalls.run++;
       return json(runPayload(decodeURIComponent(m[1])));
     }
+    if (url === "/api/v1/eval/review") return json({ text: REVIEW_TEXT });
     if (url === "/api/v1/eval/answers") return json({ answerSets: ANSWER_LIST });
     const set = /^\/api\/v1\/eval\/answers\/([^/]+)$/.exec(url);
     if (set) return json(answerSetPayload(decodeURIComponent(set[1])));
@@ -124,7 +132,7 @@ test("no runs: an empty card on the Retrieval view only", async () => {
   assert.ok(screen.getByRole("heading", { name: "No eval runs yet" }));
   await goto("#/lab/review");
   assert.equal(screen.queryByRole("heading", { name: "No eval runs yet" }), null);
-  assert.ok(screen.getByTestId("lab-review"));
+  assert.ok(await screen.findByRole("heading", { name: "Answer review" }));
 });
 
 test("deep URL #/lab/answers/c01 opens the Answers view on that question", async () => {

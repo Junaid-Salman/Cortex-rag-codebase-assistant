@@ -4,18 +4,19 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import AppProviders from "../AppProviders.jsx";
 import { clearEvalCache } from "../lib/evalCache.js";
 import { READY, stubApi } from "../test/fakeApi.js";
-import { ANSWER_LIST, DATASET, RUN_LIST, answerSetPayload, runPayload } from "../test/fakeEval.js";
+import { ANSWER_LIST, DATASET, REVIEW_TEXT, RUN_LIST, answerSetPayload, runPayload } from "../test/fakeEval.js";
 import LabScreen from "./LabScreen.jsx";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
 
 /** Shell calls plus every eval route. `sets` overrides a set's response; `api.counts` counts requests by route. */
-function setup({ sets = {}, list = ANSWER_LIST, dataset = DATASET, runs = RUN_LIST } = {}) {
+function setup({ sets = {}, list = ANSWER_LIST, dataset = DATASET, runs = RUN_LIST, review } = {}) {
   const api = stubApi({ repos: [READY("social-network")] });
   api.counts = {};
   const hit = (k) => (api.counts[k] = (api.counts[k] ?? 0) + 1);
   api.extra = (url) => {
     if (url === "/api/v1/eval/runs") return (hit("runs"), json({ runs }));
+    if (url === "/api/v1/eval/review") return (hit("review"), review?.() ?? json({ text: REVIEW_TEXT }));
     if (url === "/api/v1/eval/dataset") return (hit("dataset"), json(dataset));
     if (url === "/api/v1/eval/answers") return (hit("answers"), json({ answerSets: list }));
     let m = /^\/api\/v1\/eval\/answers\/([^/]+)$/.exec(url);
@@ -203,4 +204,46 @@ test("Reload data refetches the answer list and every set exactly once", async (
   assert.equal(api.counts.answers, 2);
   for (const s of ANSWER_LIST) assert.equal(api.counts[`set:${s.id}`], 2, s.id);
   assert.equal(api.counts.dataset, 2);
+  assert.equal(api.counts.review, 2);
+});
+
+test("the review strip for an id with a row: bold codes and inline code from both cells, and a link to the full review", async () => {
+  setup();
+  await mount("#/lab/answers/s02");
+  const strip = screen.getByRole("complementary", { name: "Review notes for s02" });
+  assert.ok(within(strip).getByText("Review notes for s02"));
+  assert.equal(within(strip).getByText("WL").tagName, "STRONG");
+  assert.equal(within(strip).getByText("jwt.verify").tagName, "CODE");
+  assert.ok(within(strip).getByText(/none/));
+  assert.equal(within(strip).getByRole("link", { name: "Open the full review" }).getAttribute("href"), "#/lab/review");
+});
+
+test("no strip for an id without a row in the review", async () => {
+  setup();
+  await mount("#/lab/answers/t02");
+  assert.ok(screen.getByText("t02 · structural"));
+  assert.equal(screen.queryByRole("complementary"), null);
+});
+
+test("no strip and no noise when review.md is missing (404); the answers still render", async () => {
+  setup({ review: () => json({ error: { code: "NOT_FOUND", message: "No such item.", hint: null } }, 404) });
+  await mount("#/lab/answers/s02");
+  assert.equal(screen.queryByRole("complementary"), null);
+  assert.equal(screen.queryByText("No review notes yet"), null);
+  assert.equal(columns().length, 2);
+});
+
+test("a 500 on the review shows a one-line muted error with Try again; the answers still render", async () => {
+  let fail = true;
+  const api = setup({
+    review: () =>
+      fail ? json({ error: { code: "INTERNAL", message: "boom", hint: null } }, 500) : json({ text: REVIEW_TEXT }),
+  });
+  await mount("#/lab/answers/s02");
+  assert.ok(screen.getByText(/Something broke inside Cortex/));
+  assert.equal(columns().length, 2);
+  fail = false;
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+  assert.equal(api.counts.review, 2);
+  assert.ok(screen.getByRole("complementary", { name: "Review notes for s02" }));
 });

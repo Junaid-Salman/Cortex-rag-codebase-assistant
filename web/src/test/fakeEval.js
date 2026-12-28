@@ -108,3 +108,24 @@ export function answerSetPayload(id, over = {}) {
   }[id]; // prettier-ignore
   return { meta, answers: all.map((a) => over[a.id] ?? a) };
 }
+
+/** A small review.md: headings, bold defect codes, inline code, a per-answer table and a table-like row elsewhere. */
+export const REVIEW_TEXT = [
+  "# Answer review",
+  "",
+  "Manual review of **10** answers. Caveat: one repo, one sample.",
+  "",
+  "- **legacy** — the original prompt",
+  "- **cited** — the new prompt with `File: path` headers",
+  "",
+  "## Per-answer results",
+  "",
+  "| id | legacy defects | cited defects |",
+  "|---|---|---|",
+  '| s02 | **WL**: says `jwt.verify` is at "line 10" | none |',
+  "| c01 | **OQ**, **SP**: never retrieved | **OQ**, **SP** x3 |",
+  "",
+  "## Notes",
+  "",
+  "<img src=x onerror=alert(1)> and <script>window.hacked=1</script> stay text.",
+].join("\n");

@@ -14,6 +14,7 @@ import { useLabRoute } from "../lib/useHashRoute.js";
 import { useEvalResource } from "../state/useEvalResource.js";
 import { useAnswersData } from "../state/useAnswersData.js";
 import LabAnswers from "./LabAnswers.jsx";
+import LabReview from "./LabReview.jsx";
 import LabRetrieval from "./LabRetrieval.jsx";
 import styles from "./LabScreen.module.css";
 
@@ -137,11 +138,7 @@ export default function LabScreen({ mainClassName }) {
   if (view === "answers") {
     body = <LabAnswers data={answers} current={current} fallbackFrom={fallbackFrom} />;
   } else if (view === "review") {
-    body = (
-      <p className={styles.placeholder} data-testid="lab-review">
-        Review notes.
-      </p>
-    );
+    body = <LabReview />;
   } else if (runs.status === "loading" || runs.status === "idle") {
     body = <div className={styles.skeleton} aria-busy="true" aria-label="Loading the Lab" />;
   } else if (runs.status === "error") {
