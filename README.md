@@ -330,8 +330,8 @@ cortex/
 - [x] **v2** hybrid retrieval: vector search plus a code call/import graph ([write-up](docs/phase3-hybrid-retrieval.md))
 - [x] **v3** evaluation harness, line-range citations and a hallucination review ([results](docs/phase4-eval-results.md))
 - [x] **Phase 5A** ESLint + Prettier and a local HTTP/SSE API (`npm run api`, [contract](docs/api.md))
-- [ ] **Phase 5B** onboarding web portal in `web/` (repo manager with index jobs, streamed cited chat, code viewer, graph
-  panel): built, awaiting owner sign-off (manual end-to-end checks still open)
+- [x] **Phase 5B** onboarding web portal in `web/` (repo manager with index jobs, streamed cited chat, code viewer, graph
+  panel)
 - [ ] **Phase 5C** eval "Lab" tab in the same web app, on top of the read-only eval routes
 - [ ] Demo recording; second repo to demonstrate multi-repo filtering and give the evaluation a harder corpus
 - [ ] Embedding space visualization (2D projection of stored vectors, to sanity-check chunking quality)
