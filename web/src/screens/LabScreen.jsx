@@ -9,9 +9,11 @@ import Select from "../components/Select.jsx";
 import StateCard from "../components/StateCard.jsx";
 import StatusBanner from "../components/StatusBanner.jsx";
 import { reloadEval } from "../lib/evalCache.js";
-import { caveatText, defaultRun, kKey, runLabel } from "../lib/labData.js";
+import { caveatText, defaultRun, kKey, neighbours, resolveQuestion, runLabel } from "../lib/labData.js";
 import { useLabRoute } from "../lib/useHashRoute.js";
 import { useEvalResource } from "../state/useEvalResource.js";
+import { useAnswersData } from "../state/useAnswersData.js";
+import LabAnswers from "./LabAnswers.jsx";
 import LabRetrieval from "./LabRetrieval.jsx";
 import styles from "./LabScreen.module.css";
 
@@ -69,7 +71,10 @@ export default function LabScreen({ mainClassName }) {
     if ("k" in patch) writeStored(K_KEY, patch.k);
   };
 
-  const answersHref = questionId ? `#/lab/answers/${encodeURIComponent(questionId)}` : undefined;
+  const answers = useAnswersData(view === "answers");
+  const { id: current, fallbackFrom } = resolveQuestion(answers.answered, questionId);
+  const { prev, next } = neighbours(answers.answered, current);
+  const answersHref = view === "answers" && current ? `#/lab/answers/${encodeURIComponent(current)}` : undefined;
 
   const controls =
     view === "retrieval" && run ? (
@@ -100,13 +105,44 @@ export default function LabScreen({ mainClassName }) {
           />
         ) : null}
       </>
+    ) : view === "answers" && current ? (
+      <nav className={styles.nav} aria-label="Question navigation">
+        {[
+          { id: prev, text: `\u2190 ${prev}` },
+          { id: next, text: `${next} \u2192` },
+        ].map(({ id, text }, i) =>
+          id ? (
+            <a key={i} className={styles.navButton} href={`#/lab/answers/${encodeURIComponent(id)}`}>
+              {text}
+            </a>
+          ) : (
+            <span
+              key={i}
+              className={styles.navButton}
+              aria-disabled="true"
+              data-end="true"
+              aria-label={i === 0 ? "No previous question" : "No next question"}
+            >
+              {i === 0 ? "\u2190" : "\u2192"}
+            </span>
+          ),
+        )}
+      </nav>
     ) : null;
 
   const n = dataset.data?.questions?.length;
   const repo = run?.repo ?? dataset.data?.repo;
 
   let body;
-  if (runs.status === "loading" || runs.status === "idle") {
+  if (view === "answers") {
+    body = <LabAnswers data={answers} current={current} fallbackFrom={fallbackFrom} />;
+  } else if (view === "review") {
+    body = (
+      <p className={styles.placeholder} data-testid="lab-review">
+        Review notes.
+      </p>
+    );
+  } else if (runs.status === "loading" || runs.status === "idle") {
     body = <div className={styles.skeleton} aria-busy="true" aria-label="Loading the Lab" />;
   } else if (runs.status === "error") {
     body = (
@@ -140,18 +176,6 @@ export default function LabScreen({ mainClassName }) {
           </>
         )}
       </>
-    );
-  } else if (view === "answers") {
-    body = (
-      <p className={styles.placeholder} data-testid="lab-answers" data-question={questionId ?? ""}>
-        Saved answers{questionId ? ` for ${questionId}` : ""}.
-      </p>
-    );
-  } else {
-    body = (
-      <p className={styles.placeholder} data-testid="lab-review">
-        Review notes.
-      </p>
     );
   }
 

@@ -1,0 +1,12 @@
+.link {
+  margin-left: auto;
+  color: var(--primary-text);
+  font-size: var(--fs-11);
+  text-decoration: underline;
+}
+
+.link[aria-disabled="true"] {
+  color: var(--text-muted);
+  text-decoration: none;
+  cursor: not-allowed;
+}

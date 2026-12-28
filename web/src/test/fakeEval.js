@@ -68,3 +68,43 @@ export function runPayload(
     ),
   };
 }
+
+export const ANSWER_LIST = [
+  { id: "answers-cited", repo: "social-network", promptVersion: "cited", model: "llama3.1:8b", count: 3 },
+  { id: "answers-cited-postfix", repo: "social-network", promptVersion: "cited", model: "llama3.1:8b", count: 1 },
+  { id: "answers-legacy", repo: "social-network", promptVersion: "legacy", model: "llama3.1:8b", count: 2 },
+];
+
+const check = (over = {}) => ({
+  files: [{ token: "posts.js", resolved: "posts.js", grounded: true }],
+  nonexistentFiles: [],
+  ungroundedFiles: [],
+  lineCites: [{ file: "posts.js", a: 3, b: 18, valid: true }],
+  invalidLineCites: [],
+  unattributedLineCites: 0,
+  expectedFilesCited: 1,
+  expectedFilesTotal: 2,
+  ...over,
+});
+
+const ctx = [
+  { source: "posts.js", startLine: 3, endLine: 18, files: null, text: "const createPost = () => {};" },
+  { source: "routes/a.js", startLine: null, endLine: null, files: ["routes/a.js", "routes/b.js"], text: "graph doc" },
+];
+
+/** `GET /eval/answers/:id`. `over` replaces whole answers by question id. */
+export function answerSetPayload(id, over = {}) {
+  const meta = ANSWER_LIST.find((s) => s.id === id);
+  const q = (qid, type, expectedFiles, text, seconds, citationCheck) => ({
+    id: qid, type, question: QUESTIONS.find((x) => x.id === qid).question, expectedFiles, seconds, answer: text, context: ctx, citationCheck,
+  }); // prettier-ignore
+  const legacy = id === "answers-legacy";
+  const mk = (qid, type, exp) =>
+    q(qid, type, exp, `Answer to ${qid} from ${id}.`, 100, legacy ? check({ lineCites: [] }) : check());
+  const all = {
+    "answers-legacy": [mk("s02", "semantic", ["posts.js"]), mk("c01", "cross-file", ["posts.js", "auth.js"])],
+    "answers-cited": [mk("s02", "semantic", ["posts.js"]), mk("t02", "structural", ["routes/a.js", "routes/files.js"]), mk("c01", "cross-file", ["posts.js", "auth.js"])],
+    "answers-cited-postfix": [mk("c01", "cross-file", ["posts.js", "auth.js"])],
+  }[id]; // prettier-ignore
+  return { meta, answers: all.map((a) => over[a.id] ?? a) };
+}

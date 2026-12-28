@@ -15,9 +15,9 @@ const MINUS = "\u2212";
 
 // The data lists configs as `naive, ast, hybrid, graph` (insertion order of the run file), the design shows
 // `naive, ast, graph, hybrid`: sort by the known order and keep unknown names after it, in their own order.
-const orderBy = (known, list) => {
+const orderBy = (known, list, key = (x) => x) => {
   const items = [...(list ?? [])];
-  const rank = (x) => (known.includes(x) ? known.indexOf(x) : known.length);
+  const rank = (x) => (known.includes(key(x)) ? known.indexOf(key(x)) : known.length);
   return items
     .map((x, i) => [x, i])
     .sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1])
@@ -141,12 +141,13 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
  * The check bar under a saved answer (Lab copy, fact 9): "5 files cited, all grounded · 1 line range, valid · 3 of 4
  * expected". The legacy prompt never asked for citations, so its bar is neutral and says "named". A null check means
  * the dataset's source folder is missing on this machine (attaching a repo would not help).
- * @returns {{ text: string, tone: "success" | "warning" | "muted" }}
+ * Tone: danger when a cited file does not exist, warning for other problems, success when clean.
+ * @returns {{ text: string, tone: "success" | "warning" | "danger" | "muted" }}
  */
 export function summarizeEvalCheck(check, promptVersion) {
   if (!check) {
     return {
-      text: "Citations weren't checked: the dataset's source folder isn't on this computer.",
+      text: "Citation check unavailable: the dataset's repo folder isn't on this computer",
       tone: "muted",
     };
   }
@@ -155,7 +156,7 @@ export function summarizeEvalCheck(check, promptVersion) {
   const invalid = check.invalidLineCites?.length ?? 0;
   const missing = check.nonexistentFiles?.length ?? 0;
   const ungrounded = check.ungroundedFiles?.length ?? 0;
-  const unattributed = check.unattributedLineCites?.length ?? 0;
+  const unattributed = Number(check.unattributedLineCites) || 0; // a count in the saved check
   const total = check.expectedFilesTotal ?? 0;
   const found = check.expectedFilesCited ?? 0;
 
@@ -183,7 +184,21 @@ export function summarizeEvalCheck(check, promptVersion) {
       : `${plural(lines, "line range", "line ranges")}, ${lineProblems.length ? lineProblems.join(", ") : "valid"}`;
 
   const clean = fileProblems.length === 0 && lineProblems.length === 0;
-  return { text: `${filePart} · ${linePart} · ${found} of ${total} expected`, tone: clean ? "success" : "warning" };
+  return {
+    text: `${filePart} · ${linePart} · ${found} of ${total} expected`,
+    tone: missing ? "danger" : clean ? "success" : "warning",
+  };
+}
+
+/**
+ * Which question the Answers view shows: the requested id when some set answered it, else the first answered one
+ * (and `fallbackFrom` says which requested id was replaced). `list` is the answered ids in dataset order.
+ * @returns {{ id: string | null, fallbackFrom: string | null }}
+ */
+export function resolveQuestion(list, requested) {
+  if (!list?.length) return { id: null, fallbackFrom: null };
+  if (requested && list.includes(requested)) return { id: requested, fallbackFrom: null };
+  return { id: list[0], fallbackFrom: requested ?? null };
 }
 
 /** Split a markdown table row into trimmed cells, honouring `\|`. */
@@ -225,6 +240,17 @@ const SET_LABELS = {
   "answers-cited": { title: "Cited prompt", subtitle: "answers-cited" },
   "answers-cited-postfix": { title: "Cited \u00b7 after chunker fix", subtitle: "answers-cited-postfix" },
 };
+
+const SET_ORDER = ["answers-legacy", "answers-cited", "answers-cited-postfix"];
+
+/** Answer sets (anything with an `id`) in the label map's fixed order, unknown ids after them in their given order. */
+export const orderAnswerSets = (sets) => orderBy(SET_ORDER, sets ?? [], (s) => s.id);
+
+/** A cited chip's text in the Lab: the full repo path, with `:a-b` when it has a line range (Ask keeps basenames). */
+export function chipLabel(chip) {
+  if (!Number.isInteger(chip?.start)) return chip?.file ?? "";
+  return `${chip.file}:${chip.end === chip.start || !Number.isInteger(chip.end) ? chip.start : `${chip.start}-${chip.end}`}`;
+}
 
 /** Column title and subtitle for an answer set (Q35): a label map for the three known ids, else a plain fallback. */
 export function answerSetLabel(meta) {

@@ -5,17 +5,25 @@ import AppProviders from "../AppProviders.jsx";
 import Shell from "../Shell.jsx";
 import { clearEvalCache } from "../lib/evalCache.js";
 import { READY, stubApi } from "../test/fakeApi.js";
-import { RUN_LIST, runPayload } from "../test/fakeEval.js";
+import { ANSWER_LIST, DATASET as FAKE_DATASET, RUN_LIST, answerSetPayload, runPayload } from "../test/fakeEval.js";
 import LabScreen from "./LabScreen.jsx";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
 
 const RUNS = RUN_LIST;
 const DATASET = {
-  status: "reviewed",
-  repo: "social-network",
-  questions: Array.from({ length: 20 }, (_, i) => ({ id: `q${i}`, type: "semantic", question: "?", expectedFiles: [], evidence: "" })),
-}; // prettier-ignore
+  ...FAKE_DATASET,
+  questions: [
+    ...FAKE_DATASET.questions,
+    ...Array.from({ length: 16 }, (_, i) => ({
+      id: `q${i}`,
+      type: "semantic",
+      question: "?",
+      expectedFiles: [],
+      evidence: "",
+    })),
+  ],
+}; // 20 questions
 
 /** Stub the shell calls plus the two eval routes; `api.evalCalls` counts requests per route. */
 function setup({ runs = RUNS, runsResponse } = {}) {
@@ -31,6 +39,9 @@ function setup({ runs = RUNS, runsResponse } = {}) {
       api.evalCalls.run++;
       return json(runPayload(decodeURIComponent(m[1])));
     }
+    if (url === "/api/v1/eval/answers") return json({ answerSets: ANSWER_LIST });
+    const set = /^\/api\/v1\/eval\/answers\/([^/]+)$/.exec(url);
+    if (set) return json(answerSetPayload(decodeURIComponent(set[1])));
     if (url === "/api/v1/eval/dataset") {
       api.evalCalls.dataset++;
       return json(DATASET);
@@ -55,6 +66,7 @@ async function mount() {
     </AppProviders>,
   );
   await flush();
+  await flush(); // list first, then one request per answer set
 }
 const goto = (hash) =>
   act(async () => {
@@ -119,7 +131,7 @@ test("deep URL #/lab/answers/c01 opens the Answers view on that question", async
   setup();
   window.location.hash = "#/lab/answers/c01";
   await mount();
-  assert.equal(screen.getByTestId("lab-answers").dataset.question, "c01");
+  assert.ok(screen.getByText("c01 · cross-file"));
   assert.equal(screen.getByRole("link", { name: "Answers" }).getAttribute("aria-current"), "page");
   assert.equal(screen.getByRole("link", { name: "Answers" }).getAttribute("href"), "#/lab/answers/c01");
 });

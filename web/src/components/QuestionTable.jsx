@@ -1,35 +1,12 @@
 import { useId, useState } from "react";
 import { formatMetric, orderConfigs, recallChanged, recallTone, retrievedMarks, differs } from "../lib/labData.js";
-import { ASK_LINK_TIPS } from "../state/useOpenInAsk.js";
+import AskLink from "./AskLink.jsx";
 import Badge from "./Badge.jsx";
 import Card from "./Card.jsx";
 import { CheckIcon, ChevronIcon, FileIcon, XIcon } from "./icons/index.js";
 import styles from "./QuestionTable.module.css";
 
 const NOT_IN_DATASET = "Question not in the current dataset";
-
-/** "Open in Ask" for one path (Q41): a link when ready, a disabled note while indexing or busy, nothing otherwise. */
-function AskLink({ ask, file }) {
-  if (!ask || ask.status === "hidden") return null;
-  if (ask.status !== "ready") {
-    return (
-      <span className={styles.askLink} aria-disabled="true" title={ASK_LINK_TIPS[ask.status]}>
-        Open in Ask
-      </span>
-    );
-  }
-  return (
-    <a
-      className={styles.askLink}
-      href={`#/ask?file=${encodeURIComponent(file)}`}
-      title={ASK_LINK_TIPS.ready}
-      aria-label={`Open ${file} in Ask`}
-      onClick={ask.open}
-    >
-      Open in Ask
-    </a>
-  );
-}
 
 function FileRow({ file, ask, children }) {
   return (

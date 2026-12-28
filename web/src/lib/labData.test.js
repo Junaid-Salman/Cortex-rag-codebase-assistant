@@ -12,6 +12,9 @@ import {
   formatMetric,
   kKey,
   neighbours,
+  orderAnswerSets,
+  chipLabel,
+  resolveQuestion,
   orderConfigs,
   orderTypes,
   questionRows,
@@ -109,7 +112,7 @@ const CHECK = (over = {}) => ({
   ungroundedFiles: [],
   lineCites: [{}],
   invalidLineCites: [],
-  unattributedLineCites: [],
+  unattributedLineCites: 0,
   expectedFilesCited: 3,
   expectedFilesTotal: 4,
   ...over,
@@ -129,11 +132,13 @@ test("summarizeEvalCheck: the cited prompt (fact 9 copy), problems, legacy and a
       nonexistentFiles: ["x.js"],
       ungroundedFiles: ["y.js", "z.js"],
       invalidLineCites: [{}],
-      unattributedLineCites: [{}],
+      unattributedLineCites: 1,
     }),
     "cited",
   );
-  assert.equal(bad.tone, "warning");
+  assert.equal(bad.tone, "danger", "a cited file that does not exist");
+  assert.equal(summarizeEvalCheck(CHECK({ ungroundedFiles: ["y.js"] }), "cited").tone, "warning");
+  assert.equal(summarizeEvalCheck(CHECK({ invalidLineCites: [{}] }), "cited").tone, "warning");
   assert.match(bad.text, /1 not in the repo, 2 not in the context/);
   assert.match(bad.text, /1 line range, 1 invalid, 1 without a file/);
   assert.deepEqual(summarizeEvalCheck(CHECK({ files: [{}, {}, {}], lineCites: [], expectedFilesCited: 2 }), "legacy"), {
@@ -146,7 +151,7 @@ test("summarizeEvalCheck: the cited prompt (fact 9 copy), problems, legacy and a
   );
   const none = summarizeEvalCheck(null, "cited");
   assert.equal(none.tone, "muted");
-  assert.match(none.text, /source folder isn't on this computer/);
+  assert.match(none.text, /repo folder isn't on this computer/);
 });
 
 const REVIEW = [
@@ -248,4 +253,35 @@ test("questionRows joins the configs by id, takes text and evidence from the dat
   assert.deepEqual(Object.keys(rows[1].byConfig), ["naive"]);
   assert.equal(rows[2].question, null, "not in today's dataset");
   assert.deepEqual(questionRows(undefined, undefined, ["naive"]), []);
+});
+
+test("resolveQuestion keeps an answered id and falls back to the first answered one, naming what it replaced", () => {
+  const list = ["s02", "c01"];
+  assert.deepEqual(resolveQuestion(list, "c01"), { id: "c01", fallbackFrom: null });
+  assert.deepEqual(resolveQuestion(list, "s01"), { id: "s02", fallbackFrom: "s01" });
+  assert.deepEqual(resolveQuestion(list, null), { id: "s02", fallbackFrom: null });
+  assert.deepEqual(resolveQuestion([], "c01"), { id: null, fallbackFrom: null });
+});
+
+test("orderAnswerSets uses the label map's order, with unknown sets after it in their given order", () => {
+  const sets = ["answers-cited-postfix", "answers-zeta", "answers-cited", "answers-alpha", "answers-legacy"].map(
+    (id) => ({ id }),
+  );
+  assert.deepEqual(
+    orderAnswerSets(sets).map((s) => s.id),
+    ["answers-legacy", "answers-cited", "answers-cited-postfix", "answers-zeta", "answers-alpha"],
+  );
+  assert.deepEqual(orderAnswerSets(undefined), []);
+});
+
+test("chipLabel is the full repo path, with the line range when there is one", () => {
+  assert.equal(
+    chipLabel({ file: "controller/postController.js", start: 21, end: 41 }),
+    "controller/postController.js:21-41",
+  );
+  assert.equal(
+    chipLabel({ file: "controller/postController.js", start: 21, end: 21 }),
+    "controller/postController.js:21",
+  );
+  assert.equal(chipLabel({ file: "routes/postRoutes.js", start: null, end: null }), "routes/postRoutes.js");
 });

@@ -235,16 +235,3 @@
   font-size: var(--fs-12);
   line-height: 18px;
 }
-
-.askLink {
-  margin-left: auto;
-  color: var(--primary-text);
-  font-size: var(--fs-11);
-  text-decoration: underline;
-}
-
-.askLink[aria-disabled="true"] {
-  color: var(--text-muted);
-  text-decoration: none;
-  cursor: not-allowed;
-}
