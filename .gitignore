@@ -10,3 +10,6 @@ CLAUDE.md
 
 # Design work: logo kit, UI exports, briefs (local only; source of truth is the Figma file)
 design/
+
+# Web portal build output (Phase 5B)
+web/dist/

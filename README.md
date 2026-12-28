@@ -109,6 +109,7 @@ Full methodology, per-question tables and failure analysis:
 | Embeddings | [Ollama](https://ollama.com) `nomic-embed-text` (768 dims, local, free) |
 | Generation | Ollama `llama3.1:8b` (local, free) |
 | Vector store + graph | [Supabase](https://supabase.com) (Postgres + `pgvector`) |
+| Web portal (Phase 5B) | React 19 + Vite 8 in `web/` (plain JavaScript/JSX, own `package.json`; Node 22.13+ for its tooling) |
 
 ---
 
@@ -185,6 +186,11 @@ create index if not exists code_graph_repo_name_idx on code_graph (repo, name);
 npm install --legacy-peer-deps
 ```
 
+To use the web portal, also install its dependencies (separate lockfile, no workspaces):
+```bash
+npm install --prefix web
+```
+
 ### 4. Configure environment
 Create a `.env` file (it is git-ignored). Use the Supabase **service-role** key, which the app needs for
 inserts and which bypasses row-level security, so never expose it in client-side code:
@@ -220,17 +226,32 @@ node src/eval/generateAnswers.js --prompt cited   # slow: ~1-6 minutes per answe
 node src/eval/checkCitations.js                   # invented paths, ungrounded files, bad line numbers
 ```
 
-**Local API** (the backend for the planned web UI; binds `127.0.0.1` only, full contract in [`docs/api.md`](docs/api.md)):
+**Local API** (the backend of the web portal; binds `127.0.0.1` only, full contract in [`docs/api.md`](docs/api.md)):
 ```bash
 npm run api                                  # http://127.0.0.1:3030/api/v1 (CORTEX_API_PORT to change)
 curl -s 127.0.0.1:3030/api/v1/health
 ```
 
+**Web portal** (Phase 5B: repos and index jobs, streamed cited answers, code viewer, graph panel; needs Ollama and `.env` like the API). Use two terminals:
+```bash
+npm run api                                  # terminal 1: the API on 127.0.0.1:3030
+npm run web                                  # terminal 2: Vite dev server on http://localhost:5173 (proxies /api to the API)
+npm run web:preview                          # or: build the app and serve it on http://localhost:5173
+npm run test:web                             # Vitest + Testing Library suite for web/
+npm run build:web                            # production build into web/dist (git-ignored)
+```
+Open `http://localhost:5173`. The port is fixed (`strictPort`): the API only accepts requests whose Host and Origin are
+`localhost:5173` or its own address. If you set `CORTEX_ALLOWED_ORIGINS`, that list **replaces** the `:5173` defaults, so
+include `http://localhost:5173` in it or every portal request gets `403 FORBIDDEN_HOST`. Answers take 1-8 minutes on a
+CPU; the portal streams them and keeps the connection open, and leaving the page cancels the answer. The web toolchain
+(Vite 8, Vitest 5, ESLint 10) needs Node 22.13+; the API and CLI still run on Node 18+. Design tokens and screens follow
+the Figma file; the Lab tab (eval results) is Phase 5C and shown disabled.
+
 **Lint, format and unit tests:**
 ```bash
-npm run lint        # ESLint + prettier --check
+npm run lint        # ESLint + prettier --check (src/ and web/)
 npm run format      # prettier --write
-npm test
+npm test            # node:test suite for src/ (the web suite is npm run test:web)
 ```
 
 Linting needs Node 22.13+ (ESLint 10, dev only); running Cortex itself still works on Node 18+.
@@ -273,6 +294,8 @@ cortex/
 │   ├── api/                     # local HTTP/SSE API (Phase 5A): server.js, app.js, guards, jobs, registry, evalData
 │   ├── lib/                     # shared helpers (withRetry, Supabase error matching)
 │   └── cli.js                   # entry point: index | ask
+├── web/                         # onboarding portal (Phase 5B): Vite + React, its own package.json and build
+│   └── src/                     # api/ (client, SSE reader), state/ (providers), components/, screens/, lib/, styles/tokens.css
 ├── .cortex/                     # local API registry (tag -> repo folder); git-ignored
 ├── docs/                        # per-phase write-ups, the eval results and api.md (API v1 contract)
 ├── eslint.config.js / .prettierrc.json   # lint and format config
@@ -307,8 +330,9 @@ cortex/
 - [x] **v2** hybrid retrieval: vector search plus a code call/import graph ([write-up](docs/phase3-hybrid-retrieval.md))
 - [x] **v3** evaluation harness, line-range citations and a hallucination review ([results](docs/phase4-eval-results.md))
 - [x] **Phase 5A** ESLint + Prettier and a local HTTP/SSE API (`npm run api`, [contract](docs/api.md))
-- [ ] **Phase 5B/5C:** onboarding web portal (repo manager, streamed cited chat, code viewer, graph panel) and an
-  eval "Lab" tab on top of that API
+- [ ] **Phase 5B** onboarding web portal in `web/` (repo manager with index jobs, streamed cited chat, code viewer, graph
+  panel): built, awaiting owner sign-off (manual end-to-end checks still open)
+- [ ] **Phase 5C** eval "Lab" tab in the same web app, on top of the read-only eval routes
 - [ ] Demo recording; second repo to demonstrate multi-repo filtering and give the evaluation a harder corpus
 - [ ] Embedding space visualization (2D projection of stored vectors, to sanity-check chunking quality)
 - [ ] Corrective RAG: self-grading retrieval with automatic re-querying

@@ -1,0 +1,151 @@
+.viewer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--surface);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  padding: var(--space-14) var(--space-20);
+  border-bottom: 1px solid var(--border);
+}
+
+.path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--fs-13);
+  font-weight: 500;
+}
+
+.pill,
+.pillQuiet {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  flex: none;
+  padding: var(--space-4) var(--space-10) var(--space-4) var(--space-8);
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  font-weight: 500;
+}
+
+.pillQuiet {
+  background: var(--surface-2);
+  color: var(--text-muted);
+  padding-left: var(--space-10);
+}
+
+.pillDot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-12) 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  line-height: 20px;
+  color: var(--code-text);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  min-width: max-content;
+  height: 24px;
+  padding: 0 var(--space-20);
+  white-space: pre;
+}
+
+.row[data-cited="true"] {
+  background: var(--cited-line);
+  border-left: 3px solid var(--accent);
+  padding-left: 17px;
+}
+
+.num {
+  flex: none;
+  width: 24px;
+  color: var(--line-num);
+  text-align: right;
+  user-select: none;
+}
+
+.code {
+  color: var(--code-text);
+}
+
+.keyword {
+  color: var(--primary-text);
+}
+
+.string {
+  color: var(--accent-text);
+}
+
+.plain {
+  color: var(--code-text);
+}
+
+.symbol {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.footer {
+  padding: var(--space-12) var(--space-20);
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-12);
+  padding: var(--space-20);
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+.bannerWrap,
+.cardWrap {
+  padding: var(--space-16) var(--space-20);
+}
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-16) var(--space-20);
+}
+
+.skeleton span {
+  display: block;
+  height: 12px;
+  border-radius: var(--radius-6);
+  background: var(--surface-2);
+}

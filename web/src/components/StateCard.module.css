@@ -1,0 +1,27 @@
+.state {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+  max-width: 464px;
+  padding: var(--space-24);
+}
+
+.icon {
+  color: var(--text-muted);
+}
+
+.title {
+  font-family: var(--font-heading);
+  font-size: var(--fs-20);
+  font-weight: 600;
+}
+
+.body {
+  color: var(--text-muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}

@@ -1,0 +1,21 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  border-radius: var(--radius-12);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.warning {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--warning);
+  font-size: var(--fs-12);
+  font-weight: 500;
+}
