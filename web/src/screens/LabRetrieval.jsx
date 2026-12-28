@@ -1,13 +1,24 @@
-import { getEvalRun } from "../api/endpoints.js";
+import { getEvalDataset, getEvalRun } from "../api/endpoints.js";
 import Button from "../components/Button.jsx";
 import ErrorCard from "../components/ErrorCard.jsx";
 import MetricChart from "../components/MetricChart.jsx";
+import QuestionTable from "../components/QuestionTable.jsx";
 import StatCard from "../components/StatCard.jsx";
 import StatusBanner from "../components/StatusBanner.jsx";
 import TypeBars from "../components/TypeBars.jsx";
 import { formatDate } from "../lib/format.js";
-import { compareDelta, delta, formatMetric, kKey, METRICS, orderConfigs, orderTypes } from "../lib/labData.js";
+import {
+  compareDelta,
+  delta,
+  formatMetric,
+  kKey,
+  METRICS,
+  orderConfigs,
+  orderTypes,
+  questionRows,
+} from "../lib/labData.js";
 import { useEvalResource } from "../state/useEvalResource.js";
+import { useOpenInAsk } from "../state/useOpenInAsk.js";
 import styles from "./LabRetrieval.module.css";
 
 const CARDS = ["recall", "hit", "mrr", "precision"]; // Figma order
@@ -21,6 +32,9 @@ const METRIC_LABEL = Object.fromEntries(METRICS.map((m) => [m.key, m.label]));
 export default function LabRetrieval({ run, compare, k }) {
   const main = useEvalResource(`run:${run.id}`, () => getEvalRun(run.id));
   const other = useEvalResource(compare ? `run:${compare.id}` : null, () => getEvalRun(compare.id));
+
+  const dataset = useEvalResource("dataset", getEvalDataset); // shared with LabScreen: one request
+  const ask = useOpenInAsk(dataset.data?.repo);
 
   const draft = run.status !== "reviewed";
   const banner = draft ? (
@@ -95,6 +109,20 @@ export default function LabRetrieval({ run, compare, k }) {
           compare={otherSlice ? { label: compareLabel, byType: otherSlice.byType ?? {} } : null}
         />
       </div>
+      <QuestionTable
+        rows={questionRows(main.data.perQuestion?.[key], dataset.data?.questions, configs)}
+        configs={configs}
+        k={k}
+        compare={
+          other.status === "ready"
+            ? {
+                label: compareLabel,
+                rows: questionRows(other.data.perQuestion?.[key], dataset.data?.questions, configs),
+              }
+            : null
+        }
+        ask={ask}
+      />
     </>
   );
 }

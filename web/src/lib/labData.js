@@ -100,6 +100,34 @@ export function answeredQuestions(dataset, sets) {
   return (dataset?.questions ?? []).map((q) => q.id).filter((id) => answered.has(id));
 }
 
+/**
+ * One row per question for the per-question table: the saved rows of every config joined by id, with the question
+ * text and evidence from today's dataset (missing ids get `question: null`). Dataset order first, then ids that only
+ * the run knows, in saved order. `perQuestion` is `perQuestion[k]` (config -> saved rows).
+ * @returns {{ id: string, type: string | null, question: string | null, evidence: string | null,
+ *   byConfig: Record<string, object> }[]}
+ */
+export function questionRows(perQuestion, questions, configs) {
+  const byId = new Map();
+  for (const config of configs) {
+    for (const saved of perQuestion?.[config] ?? []) {
+      if (!byId.has(saved.id)) byId.set(saved.id, { id: saved.id, type: saved.type ?? null, byConfig: {} });
+      byId.get(saved.id).byConfig[config] = saved;
+    }
+  }
+  const order = (questions ?? []).map((q) => q.id);
+  const known = new Map((questions ?? []).map((q) => [q.id, q]));
+  const rows = [...byId.values()].map((r) => {
+    const q = known.get(r.id);
+    return { ...r, type: r.type ?? q?.type ?? null, question: q?.question ?? null, evidence: q?.evidence ?? null };
+  });
+  const rank = (id) => (order.includes(id) ? order.indexOf(id) : order.length);
+  return rows
+    .map((r, i) => [r, i])
+    .sort((a, b) => rank(a[0].id) - rank(b[0].id) || a[1] - b[1])
+    .map(([r]) => r);
+}
+
 /** The ids before and after `id` in `list` (null at the ends or when `id` is not listed). */
 export function neighbours(list, id) {
   const i = (list ?? []).indexOf(id);

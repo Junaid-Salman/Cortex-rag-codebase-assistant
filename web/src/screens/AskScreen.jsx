@@ -13,7 +13,7 @@ import Suggestions from "../components/Suggestions.jsx";
 import UserBubble from "../components/UserBubble.jsx";
 import { buildChips } from "../lib/citations.js";
 import { jobSteps } from "../lib/jobStages.js";
-import { useHashRoute } from "../lib/useHashRoute.js";
+import { parseAskParams, useHashRoute } from "../lib/useHashRoute.js";
 import { useAsk } from "../state/useAsk.js";
 import { useJobs } from "../state/useJobs.js";
 import { useHealth } from "../state/useHealth.js";
@@ -41,10 +41,12 @@ export default function AskScreen() {
 
   const [draft, setDraft] = useState("");
   const [promptVersion, setPromptVersion] = useState("cited");
-  const [selection, setSelection] = useState(null);
+  // Hash parameters are read once on mount: `file=<path>` (the Lab's "Open in Ask") opens that file in the viewer and
+  // `?files` (the Repos "Files" action) opens the viewer column as a file list.
+  const [initial] = useState(() => parseAskParams(window.location.hash));
+  const [selection, setSelection] = useState(initial.file ? { file: initial.file, start: null, end: null } : null);
   const [symbolFocus, setSymbolFocus] = useState(null); // a function picked by name (viewer button or graph row)
-  // `#/ask?files` (the Repos "Files" action, Step 8) opens the viewer column as a file list.
-  const [browsing, setBrowsing] = useState(() => window.location.hash.includes("files"));
+  const [browsing, setBrowsing] = useState(initial.files);
   const [checked, setChecked] = useState(false);
   const inputRef = useRef(null);
   const endRef = useRef(null);

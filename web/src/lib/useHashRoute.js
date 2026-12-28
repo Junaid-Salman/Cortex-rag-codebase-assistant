@@ -34,3 +34,19 @@ export function useLabRoute() {
   const hash = useSyncExternalStore(subscribe, () => window.location.hash);
   return useMemo(() => parseLabRoute(hash), [hash]);
 }
+
+/**
+ * The Ask screen's hash parameters, parsed strictly. `files` is a flag only as a bare query key (`#/ask?files`, the
+ * Repos "Files" action); `file=<path>` is a URL-encoded repo path to open in the viewer (the Lab's "Open in Ask").
+ * A path that merely contains the word "files" (`routes/files.js`) is never mistaken for the flag.
+ * @returns {{ files: boolean, file: string | null }}
+ */
+export function parseAskParams(hash) {
+  const query = String(hash ?? "").split("?")[1] ?? "";
+  const params = new URLSearchParams(query);
+  const file = params.get("file");
+  return {
+    files: params.has("files") && params.get("files") === "",
+    file: file && file.length <= 1000 && !file.includes("\0") ? file : null,
+  };
+}

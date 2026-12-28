@@ -510,6 +510,38 @@ test("the file browser (#/ask?files) lists files and picking one opens it in the
   assert.equal(within(viewer).queryByRole("searchbox"), null);
 });
 
+test("#/ask?file=<path> (the Lab's Open in Ask) opens that file in the viewer, once, and not the file list", async () => {
+  const api = scripted([READY("t")], {
+    "/api/v1/repos/t/file?path=routes%2Ffiles.js": () => json(fileBody("routes/files.js")),
+    "/api/v1/repos/t/graph?file=routes%2Ffiles.js": () => json({ symbolsInFile: [], imports: [], importers: [], warnings: [] }),
+  });
+  window.location.hash = "#/ask?file=routes%2Ffiles.js";
+  render(
+    <AppProviders>
+      <AskScreen />
+    </AppProviders>,
+  );
+  await flush();
+  const viewer = screen.getByRole("region", { name: "Code viewer" });
+  assert.ok(within(viewer).getByTitle("routes/files.js"));
+  assert.equal(api.calls.filter((u) => u.includes("/file?path=")).length, 1);
+  assert.equal(within(viewer).queryByRole("searchbox"), null, "a path containing 'files' must not open the file list");
+}); // prettier-ignore
+
+test("only a bare ?files flag opens the file list: other parameters that merely contain 'files' do not", async () => {
+  scripted([READY("t")], { "/api/v1/repos/t/files": () => json({ tag: "t", files: ["src/a.js"] }) });
+  window.location.hash = "#/ask?note=profiles";
+  render(
+    <AppProviders>
+      <AskScreen />
+    </AppProviders>,
+  );
+  await flush();
+  const viewer = screen.getByRole("region", { name: "Code viewer" });
+  assert.equal(within(viewer).queryByRole("searchbox"), null, "no file list");
+  assert.ok(within(viewer).getByRole("button", { name: "Browse files" }));
+});
+
 test("opening a citation drives the graph panel; a function button in the viewer sets the symbol directly", async () => {
   const api = scripted([READY("t")], {
     "/api/v1/repos/t/file?path=middleware%2Fauth.js": () => json(fileBody("middleware/auth.js")),

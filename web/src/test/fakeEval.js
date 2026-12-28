@@ -6,12 +6,34 @@ export const RUN_LIST = [
   { id: "eval-2026-10-15T16-13-49-031Z", createdAt: "2026-10-15T16:13:49.031Z", repo: "social-network", status: "reviewed", ks: [5, 10], configs: ["naive", "ast", "hybrid", "graph"] },
 ]; // prettier-ignore
 
+export const QUESTIONS = [
+  { id: "s01", type: "semantic", question: "How is a user logged in?", expectedFiles: ["auth.js"], evidence: "Login lives in auth.js." },
+  { id: "s02", type: "semantic", question: "Where are posts created?", expectedFiles: ["posts.js"], evidence: "createPost is in posts.js." },
+  { id: "t02", type: "structural", question: "Who calls protect?", expectedFiles: ["routes/a.js", "routes/files.js"], evidence: "protect is called from two routers." },
+  { id: "c01", type: "cross-file", question: "Trace post creation.", expectedFiles: ["posts.js", "auth.js"], evidence: "Spans the router and the controller." },
+]; // prettier-ignore
+export const DATASET = { status: "reviewed", repo: "social-network", questions: QUESTIONS };
+
+const files12 = Array.from({ length: 12 }, (_, i) => `graph/f${i + 1}.js`);
+
+/** Saved `perQuestion[k][config]` rows: s02 is identical across configs, the others differ; graph lists 12 files on t02. */
+function perQuestionRows({ t02Hybrid }) {
+  const r = (id, type, expected, retrieved, recall) => ({ id, type, retrieved, expected, hit: recall > 0 ? 1 : 0, recall, precision: 0.5, rr: 1 });
+  const same = () => r("s02", "semantic", ["posts.js"], ["posts.js"], 1);
+  return {
+    naive: [r("s01", "semantic", ["auth.js"], ["auth.js", "x.js"], 1), same(), r("t02", "structural", ["routes/a.js", "routes/files.js"], ["routes/a.js", "y.js"], 0.5), r("c01", "cross-file", ["posts.js", "auth.js"], ["x.js"], 0)],
+    ast: [r("s01", "semantic", ["auth.js"], ["auth.js"], 1), same(), r("t02", "structural", ["routes/a.js", "routes/files.js"], ["routes/a.js"], 0.5), r("c01", "cross-file", ["posts.js", "auth.js"], ["posts.js"], 0.5)],
+    graph: [r("s01", "semantic", ["auth.js"], [], 0), same(), r("t02", "structural", ["routes/a.js", "routes/files.js"], files12, 0), r("c01", "cross-file", ["posts.js", "auth.js"], ["posts.js"], 0.5)],
+    hybrid: [r("s01", "semantic", ["auth.js"], ["auth.js"], 1), same(), r("t02", "structural", ["routes/a.js", "routes/files.js"], ["routes/a.js", "routes/files.js"], t02Hybrid), r("c01", "cross-file", ["posts.js", "auth.js"], ["posts.js", "auth.js"], 1)],
+  };
+} // prettier-ignore
+
 const row = (n, hit, recall, precision, mrr) => ({ n, hit, recall, precision, mrr });
 
 /** `GET /eval/runs/:id` payload. `tweak` shifts every recall (to make a compare run differ). */
 export function runPayload(
   id,
-  { tweak = 0, ks = [5, 10], status = "reviewed", configs = ["naive", "ast", "hybrid", "graph"] } = {},
+  { tweak = 0, t02Hybrid = 1, ks = [5, 10], status = "reviewed", configs = ["naive", "ast", "hybrid", "graph"] } = {},
 ) {
   const k5 = {
     naive: row(20, 1, 0.825, 0.398, 0.95),
@@ -38,6 +60,11 @@ export function runPayload(
   return {
     meta: { id, createdAt: id.slice(5, 15) + "T00:00:00.000Z", repo: "social-network", status, ks, configs },
     summary,
-    perQuestion: {},
+    perQuestion: Object.fromEntries(
+      ks.map((k) => [
+        String(k),
+        Object.fromEntries(Object.entries(perQuestionRows({ t02Hybrid })).filter(([c]) => configs.includes(c))),
+      ]),
+    ),
   };
 }

@@ -14,6 +14,7 @@ import {
   neighbours,
   orderConfigs,
   orderTypes,
+  questionRows,
   parseLabRoute,
   recallChanged,
   recallTone,
@@ -221,4 +222,30 @@ test("caveatText fills the repo and question count, and degrades without them; k
   );
   assert.match(caveatText({}), /^Measured on one repo, hand-checked questions, one run each/);
   assert.equal(kKey(5), "5");
+});
+
+test("questionRows joins the configs by id, takes text and evidence from the dataset and keeps dataset order", () => {
+  const perQuestion = {
+    naive: [
+      { id: "z9", type: "semantic", expected: [], retrieved: [], recall: 1 },
+      { id: "c01", type: "cross-file", expected: ["a.js"], retrieved: [], recall: 0 },
+      { id: "s01", type: "semantic", expected: ["b.js"], retrieved: ["b.js"], recall: 1 },
+    ],
+    hybrid: [{ id: "s01", type: "semantic", expected: ["b.js"], retrieved: ["b.js"], recall: 1 }],
+  };
+  const questions = [
+    { id: "s01", type: "semantic", question: "Q s01", evidence: "E s01" },
+    { id: "c01", type: "cross-file", question: "Q c01", evidence: "E c01" },
+  ];
+  const rows = questionRows(perQuestion, questions, ["naive", "hybrid"]);
+  assert.deepEqual(
+    rows.map((r) => r.id),
+    ["s01", "c01", "z9"],
+  );
+  assert.equal(rows[0].question, "Q s01");
+  assert.equal(rows[0].evidence, "E s01");
+  assert.deepEqual(Object.keys(rows[0].byConfig), ["naive", "hybrid"]);
+  assert.deepEqual(Object.keys(rows[1].byConfig), ["naive"]);
+  assert.equal(rows[2].question, null, "not in today's dataset");
+  assert.deepEqual(questionRows(undefined, undefined, ["naive"]), []);
 });
