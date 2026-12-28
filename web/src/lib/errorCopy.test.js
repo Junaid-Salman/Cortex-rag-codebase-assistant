@@ -132,6 +132,10 @@ test("per-call-site overrides: TAG_IN_USE and NOT_FOUND mean different things by
   assert.match(getCopy("NOT_FOUND", "file").title, /file no longer exists/);
   assert.match(getCopy("NOT_FOUND", "job").title, /job is gone/);
   assert.equal(getCopy("NOT_FOUND").title, "Not found");
+  // Q50: the Lab's two lookups have their own wording; other codes fall back to their default in those contexts.
+  assert.equal(getCopy("NOT_FOUND", "eval").title, "That eval data is gone");
+  assert.equal(getCopy("NOT_FOUND", "review").title, "No review notes yet");
+  assert.equal(getCopy("INTERNAL", "eval", { message: "boom" }).body, "boom");
 });
 
 test("FORBIDDEN_HOST names CORTEX_ALLOWED_ORIGINS; Ollama and model errors carry a command", () => {
@@ -145,7 +149,7 @@ test("FORBIDDEN_HOST names CORTEX_ALLOWED_ORIGINS; Ollama and model errors carry
 
 test("every entry produces a title for an empty envelope (no crashes on missing details)", () => {
   for (const code of COPY_CODES) {
-    for (const context of ["default", "ask", "attach", "index", "file", "job"]) {
+    for (const context of ["default", "ask", "attach", "index", "file", "job", "eval", "review"]) {
       const copy = getCopy(code, context, {});
       assert.ok(copy.title.length > 0, `${code}/${context}`);
     }

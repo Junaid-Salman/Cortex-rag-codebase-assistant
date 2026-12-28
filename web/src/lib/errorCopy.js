@@ -55,6 +55,15 @@ const TABLE = {
       title: "That job is gone",
       body: "The API restarted, so its progress is gone. The repo's state below is current.",
     }),
+    // The Lab's read-only eval routes: an unknown run or answer-set id, and a missing review.md (Q50).
+    eval: () => ({
+      title: "That eval data is gone",
+      body: "The saved run or answer set isn't on this computer any more. Reload the data to see what is there.",
+    }),
+    review: () => ({
+      title: "No review notes yet",
+      body: "The manual review file hasn't been written on this computer.",
+    }),
   },
   UNKNOWN_TAG: {
     default: () => ({ title: "That index no longer exists", body: "Pick another repo or index it again." }),
@@ -230,7 +239,7 @@ export const COPY_CODES = Object.keys(TABLE);
 
 /**
  * @param {string | undefined} code
- * @param {"ask" | "attach" | "index" | "file" | "job" | "default"} [context]
+ * @param {"ask" | "attach" | "index" | "file" | "job" | "eval" | "review" | "default"} [context]
  * @param {{ message?: string, hint?: string | null, details?: object | null }} [error] the envelope's fields
  * @returns {{ tone: "danger" | "warning", title: string, body: string, command?: string, checkHealth?: boolean,
  *   field?: "tag" | "folder" | "name", kind?: "confirm" | "mismatch" | "running" }}
