@@ -55,11 +55,7 @@ export default function AskProvider({ children }) {
       const status = await askStatus();
       const ours = runRef.current?.askId;
       if (!mountedRef.current) return status;
-      setOtherAsk(
-        status.busy && status.askId !== ours
-          ? { askId: status.askId, tag: status.tag, startedAt: status.startedAt }
-          : null,
-      );
+      setOtherAsk(otherFrom(status, ours));
       return status;
     } catch {
       return null; // the health pill reports an unreachable API; a failed probe just leaves the banner as it was
@@ -265,6 +261,7 @@ export default function AskProvider({ children }) {
       setQueued(request);
       const poll = async () => {
         const status = await checkStatus();
+        if (!mountedRef.current) return; // unmounted during the probe: no timer, no ask
         if (queueRef.current !== item) return; // cancelled while the probe was in flight
         if (status && !status.busy) {
           queueRef.current = null;

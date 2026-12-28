@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { listFiles } from "../api/endpoints.js";
+import { getCopy } from "../lib/errorCopy.js";
 import Button from "./Button.jsx";
 import { FileIcon, PlusIcon } from "./icons/index.js";
 import StateCard from "./StateCard.jsx";
@@ -47,7 +48,7 @@ export default function FileList({ tag, onPick, onAttach }) {
         >
           {noRoot
             ? "Answers still work. To browse files, tell Cortex where this repo lives on this computer."
-            : result.error.hint || result.error.message}
+            : getCopy(result.error.code, "file", result.error).body}
         </StateCard>
       </div>
     );

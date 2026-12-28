@@ -6,7 +6,7 @@ import AppProviders from "../AppProviders.jsx";
 import { fileCache } from "../lib/codeCache.js";
 import { useAsk } from "../state/useAsk.js";
 import { READY } from "../test/fakeApi.js";
-import { JOB, stubJobsApi } from "../test/fakeJobs.js";
+import { JOB, envelope, stubJobsApi } from "../test/fakeJobs.js";
 import AskScreen from "./AskScreen.jsx";
 import ReposScreen from "./ReposScreen.jsx";
 
@@ -162,4 +162,34 @@ test("M1: attaching a folder forgets that tag's cached files only", async () => 
   assert.equal(fileCache.has("social-network\u0000a.js"), false);
   assert.equal(fileCache.has("other\u0000a.js"), true);
   fileCache.clear();
+});
+
+test("DI-12: a failed repos load shows Cortex's copy for the code, not the API's message", async () => {
+  const api = stubJobsApi({ repos: [] });
+  const base = globalThis.fetch;
+  vi.stubGlobal("fetch", async (url, init) => {
+    if (url === "/api/v1/repos" && (init?.method ?? "GET") === "GET")
+      return envelope("SUPABASE_UNAVAILABLE", 502, { message: "raw upstream text" });
+    return base(url, init);
+  });
+  void api;
+  await mount();
+  assert.ok(screen.getByText("Supabase didn't answer"));
+  assert.ok(screen.getByText(/free-tier project pauses after a week/));
+  assert.equal(screen.queryByText("raw upstream text"), null);
+});
+
+test("DI-12: a twin that fails to start with JOB_RUNNING shows that code's copy, not the API's message", async () => {
+  localStorage.setItem(
+    "cortex.twinIntents",
+    JSON.stringify([{ astJobId: "old1", name: "my-api", repoPath: "/home/u/my-api", twinStarted: false }]),
+  );
+  const api = stubJobsApi({ repos: [READY("my-api")] });
+  api.byId.old1 = JOB({ id: "old1", status: "succeeded", stage: "done" });
+  api.post = () => envelope("JOB_RUNNING", 409, { message: "raw: busy" });
+  await mount();
+  assert.ok(screen.getByText("The text-split baseline didn't start"));
+  assert.ok(screen.getByText("Another index is running."));
+  assert.ok(screen.getByText("Wait for it to finish, or cancel it."));
+  assert.equal(screen.queryByText("raw: busy"), null);
 });

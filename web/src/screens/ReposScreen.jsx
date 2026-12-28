@@ -9,10 +9,21 @@ import StateCard from "../components/StateCard.jsx";
 import StatusBanner from "../components/StatusBanner.jsx";
 import TypedConfirm from "../components/TypedConfirm.jsx";
 import { clearTagCache } from "../lib/codeCache.js";
+import { getCopy } from "../lib/errorCopy.js";
 import { useAsk } from "../state/useAsk.js";
 import { useJobs } from "../state/useJobs.js";
 import { useRepos } from "../state/useRepos.js";
 import styles from "./ReposScreen.module.css";
+
+/** The repos-load failure banner: Cortex's wording per code, never the API's raw message. */
+function LoadError({ error }) {
+  const copy = getCopy(error?.code, "default", error);
+  return (
+    <StatusBanner tone="danger" icon="alert" title={copy.title} role="alert">
+      {copy.body ? <p>{copy.body}</p> : null}
+    </StatusBanner>
+  );
+}
 
 /**
  * The Repos screen: the registered indexes (left) and, on the right, the running or last index job plus the form
@@ -36,6 +47,8 @@ export default function ReposScreen() {
 
   if (!loaded) return <div className={styles.screen} aria-busy="true" />;
 
+  const twinCopy = jobs.twinError ? getCopy(jobs.twinError.error?.code, "index", jobs.twinError.error) : null;
+
   return (
     <div className={styles.screen}>
       <section className={styles.list} aria-label="Repositories">
@@ -49,11 +62,7 @@ export default function ReposScreen() {
           </Button>
         </header>
 
-        {error && repos.length === 0 ? (
-          <StatusBanner tone="danger" icon="alert" title={error.message || "Couldn't load the repos"} role="alert">
-            {error.hint ? <p>{error.hint}</p> : null}
-          </StatusBanner>
-        ) : null}
+        {error && repos.length === 0 ? <LoadError error={error} /> : null}
 
         {repos.length === 0 && !error ? (
           <StateCard
@@ -86,7 +95,8 @@ export default function ReposScreen() {
       <aside className={styles.side}>
         {jobs.twinError ? (
           <StatusBanner tone="danger" icon="alert" title="The text-split baseline didn't start" role="alert">
-            <p>{jobs.twinError.message}</p>
+            <p>{twinCopy.title}</p>
+            {twinCopy.body ? <p>{twinCopy.body}</p> : null}
             <Button variant="secondary" onClick={jobs.retryTwin}>
               Try again
             </Button>

@@ -88,6 +88,7 @@ export default function AskScreen() {
   const submit = (text = draft) => {
     ask.ask({ tag, question: text, promptVersion });
     setDraft("");
+    setChecked(false); // a new ask: a later lost card starts with "Check again" again
   };
   const edit = () => {
     setDraft(state.question);
@@ -100,12 +101,14 @@ export default function AskScreen() {
       const question = state.question;
       const version = state.promptVersion;
       ask.reset();
+      setChecked(false);
       ask.ask({ tag, question, promptVersion: version });
     },
     retry: () => {
       const question = state.question;
       const version = state.promptVersion;
       ask.reset();
+      setChecked(false);
       ask.ask({ tag, question, promptVersion: version });
     },
     edit,

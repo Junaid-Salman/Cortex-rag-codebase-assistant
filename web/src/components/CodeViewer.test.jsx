@@ -264,3 +264,19 @@ test("M1: after clearTagCache the same file is fetched again (new text, new stal
   assert.ok(screen.getByText("This file changed after it was indexed"));
   assert.equal(calls.filter((u) => u.includes("/file")).length, 2);
 });
+
+test("DI-12 (7): when the tokenizer's line count differs from the API's, rows fall back to plain text with the right numbers", async () => {
+  // A lone \r inside a line makes Prism start a new token line, so tokens.length !== lines.length.
+  const texts = ["const a = 1;", "x\ry", "const b = 2;"];
+  stub({ files: { "a.js": () => json(fileBody("a.js", texts)) } });
+  await mount({ file: "a.js", start: null, end: null });
+  const shown = rows();
+  assert.equal(shown.length, 3);
+  assert.deepEqual(
+    shown.map((r) => r.querySelector("[aria-hidden]").textContent),
+    ["1", "2", "3"],
+  );
+  // Plain rows carry the API's text untouched, so row 3 is not paired with a shifted token line.
+  assert.equal(shown[2].textContent, "3const b = 2;");
+  assert.equal(shown[1].textContent, "2x\ry");
+});

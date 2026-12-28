@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { graphByFile, graphBySymbol } from "../api/endpoints.js";
+import { getCopy } from "../lib/errorCopy.js";
 import { focusKey, symbolContaining } from "../lib/graphFocus.js";
 import Button from "./Button.jsx";
 import GraphDiagram from "./GraphDiagram.jsx";
@@ -153,9 +154,10 @@ export default function GraphPanel({ tag, focus, twin = null, onOpen, onSymbol, 
 
   const { value, error } = result;
   if (error) {
+    const copy = getCopy(error.code, "default", error);
     return (
-      <StatusBanner tone="danger" icon="alert" title={error.message || "Couldn't load the graph"} role="alert">
-        {error.hint ? <p>{error.hint}</p> : null}
+      <StatusBanner tone="danger" icon="alert" title={copy.title} role="alert">
+        {copy.body ? <p>{copy.body}</p> : null}
       </StatusBanner>
     );
   }

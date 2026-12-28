@@ -439,6 +439,37 @@ test("silence for 60 s -> Lost contact; Check again then Ask again when idle", a
   assert.ok(screen.getByRole("button", { name: "Ask again" }));
 });
 
+test("DI-12 (3): the lost card says Cortex closed the connection (the abort cancels the ask), not that it may still run", async () => {
+  const api = scripted();
+  await mount();
+  await ask("q");
+  await api.send("retrieval", RETRIEVAL);
+  await advance(61000);
+  assert.ok(screen.getByText("No news from the API for a minute. Cortex stopped waiting and closed the connection."));
+  assert.equal(screen.queryByText(/may still be running/), null);
+});
+
+test("DI-12 (2): a new ask resets 'checked', so a later lost card offers Check again once more", async () => {
+  const api = scripted();
+  await mount();
+  await ask("q");
+  await api.send("retrieval", RETRIEVAL);
+  await advance(61000);
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  assert.equal(screen.queryByRole("button", { name: "Check again" }), null, "checked: Ask again is offered");
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Ask again" }));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  await api.send("retrieval", RETRIEVAL);
+  await advance(61000);
+  assert.ok(screen.getByText("Lost contact with Cortex"));
+  assert.ok(screen.getByRole("button", { name: "Check again" }));
+});
+
 test("the 2000-character limit blocks sending and shows the counter", async () => {
   const api = scripted();
   await mount();

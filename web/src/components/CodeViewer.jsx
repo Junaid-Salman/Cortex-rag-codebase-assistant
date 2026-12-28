@@ -218,7 +218,11 @@ export default function CodeViewer({ tag, selection, onSymbolSelect, onAttach, o
             code={lines.map((l) => l.text).join("\n")}
             language={language}
           >
-            {({ tokens }) => lines.map((line, i) => renderRow(line, tokens[i]))}
+            {({ tokens }) =>
+              // Prism also splits on a lone \r (the API splits on \n only); when the counts differ, pairing tokens
+              // with lines by index would paint the wrong text, so show plain rows instead.
+              lines.map((line, i) => renderRow(line, tokens.length === lines.length ? tokens[i] : null))
+            }
           </Highlight>
         ) : (
           lines.map((line) => renderRow(line, null))

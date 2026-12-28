@@ -193,15 +193,16 @@ test("NO_GRAPH_ROWS without an AST twin has no switch button", async () => {
   assert.equal(screen.queryByRole("button", { name: /Switch to/ }), null);
 });
 
-test("an API error shows its message and hint", async () => {
+test("an API error shows Cortex's copy for the code, not the API's message (DI-12)", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => json({ error: { code: "UNKNOWN_TAG", message: "No such index.", hint: "Pick another." } }, 404)),
   );
   await mount({ focus: { symbol: "protect" } });
   assert.ok(screen.getByRole("alert"));
-  assert.ok(screen.getByText("No such index."));
-  assert.ok(screen.getByText("Pick another."));
+  assert.ok(screen.getByText("That index no longer exists"));
+  assert.ok(screen.getByText("Pick another repo or index it again."));
+  assert.equal(screen.queryByText("No such index."), null);
 });
 
 test("a loading placeholder is shown until the graph arrives", async () => {

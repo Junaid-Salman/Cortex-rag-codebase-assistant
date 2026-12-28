@@ -185,7 +185,7 @@ export default function Message({ state, actions, queued, otherAsk, checked, onO
     return (
       <Card className={styles.card}>
         <StatusBanner tone="warning" icon="alert" title="Lost contact with Cortex">
-          <p>No news from the API for a minute. The answer may still be running on the server.</p>
+          <p>No news from the API for a minute. Cortex stopped waiting and closed the connection.</p>
         </StatusBanner>
         <div className={styles.actions}>
           {!checked ? (

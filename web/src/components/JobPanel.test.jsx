@@ -122,3 +122,19 @@ test("Cancel job asks first ('left partial'), Keep running sends nothing, confir
   assert.ok(screen.getByText("The last job was cancelled — re-index to finish it."));
   assert.ok(screen.getByRole("heading", { name: "Indexing my-api stopped" }));
 });
+
+test("DI-12: a cancel refused with JOB_NOT_RUNNING shows Cortex's copy, not the API's message", async () => {
+  const api = await mount(JOB({ stage: "embedding" }));
+  api.cancelResponse = () =>
+    new Response(JSON.stringify({ error: { code: "JOB_NOT_RUNNING", message: "raw: not running", hint: null } }), {
+      status: 409,
+    });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel job" }));
+  await act(async () => {
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel job" }));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  assert.ok(screen.getByText("That job already finished"));
+  assert.ok(screen.getByText("There is nothing left to cancel."));
+  assert.equal(screen.queryByText("raw: not running"), null);
+});
