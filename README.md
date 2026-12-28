@@ -245,7 +245,15 @@ Open `http://localhost:5173`. The port is fixed (`strictPort`): the API only acc
 include `http://localhost:5173` in it or every portal request gets `403 FORBIDDEN_HOST`. Answers take 1-8 minutes on a
 CPU; the portal streams them and keeps the connection open, and leaving the page cancels the answer. The web toolchain
 (Vite 8, Vitest 5, ESLint 10) needs Node 22.13+; the API and CLI still run on Node 18+. Design tokens and screens follow
-the Figma file; the Lab tab (eval results) is Phase 5C and shown disabled.
+the Figma file.
+
+**The Lab tab** (Phase 5C, in the same app) shows the committed evaluation data: retrieval metrics per config at k=5 and
+k=10 with a chart and a table view, recall by question type, a per-question table that opens to the expected and
+retrieved files of every config, the saved model answers side by side with their citation checks and the context the
+model saw, and the manual review notes. It reads `src/eval/results/`, `src/eval/answers/` and the dataset through the
+read-only `/api/v1/eval/*` routes, so it needs only `npm run api` and `npm run web` (no Supabase and no Ollama). Data is
+cached for the visit; "Reload data" picks up a new `npm run eval`. Read it with the same caveat as the results: one repo,
+20 hand-checked questions, one run each; differences are signals, not proof.
 
 **Lint, format and unit tests:**
 ```bash
@@ -332,7 +340,7 @@ cortex/
 - [x] **Phase 5A** ESLint + Prettier and a local HTTP/SSE API (`npm run api`, [contract](docs/api.md))
 - [x] **Phase 5B** onboarding web portal in `web/` (repo manager with index jobs, streamed cited chat, code viewer, graph
   panel)
-- [ ] **Phase 5C** eval "Lab" tab in the same web app, on top of the read-only eval routes
+- [x] **Phase 5C** eval "Lab" tab in the same web app, on top of the read-only eval routes
 - [ ] Demo recording; second repo to demonstrate multi-repo filtering and give the evaluation a harder corpus
 - [ ] Embedding space visualization (2D projection of stored vectors, to sanity-check chunking quality)
 - [ ] Corrective RAG: self-grading retrieval with automatic re-querying
