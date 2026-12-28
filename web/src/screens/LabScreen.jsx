@@ -1,0 +1,164 @@
+import { useState } from "react";
+import { getEvalDataset, listEvalRuns } from "../api/endpoints.js";
+import ErrorCard from "../components/ErrorCard.jsx";
+import LabTopBar from "../components/LabTopBar.jsx";
+import Button from "../components/Button.jsx";
+import Segmented from "../components/Segmented.jsx";
+import Select from "../components/Select.jsx";
+import StateCard from "../components/StateCard.jsx";
+import StatusBanner from "../components/StatusBanner.jsx";
+import { reloadEval } from "../lib/evalCache.js";
+import { caveatText, defaultRun, kKey, runLabel } from "../lib/labData.js";
+import { useLabRoute } from "../lib/useHashRoute.js";
+import { useEvalResource } from "../state/useEvalResource.js";
+import styles from "./LabScreen.module.css";
+
+const RUN_KEY = "cortex.lab.run";
+const COMPARE_KEY = "cortex.lab.compare";
+const K_KEY = "cortex.lab.k";
+const NO_COMPARE = "";
+
+const readStored = (key) => {
+  try {
+    return globalThis.localStorage?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+};
+const writeStored = (key, value) => {
+  try {
+    if (value === null) globalThis.localStorage?.removeItem(key);
+    else globalThis.localStorage?.setItem(key, value);
+  } catch {
+    // Storage blocked: the choice lasts for this visit only.
+  }
+};
+
+/**
+ * The Lab: eval results from the read-only `/eval/*` routes. It owns the run, compare and k choices (kept in
+ * `localStorage`, validated against the run list on every render) and its own top bar (Q49); the three views are
+ * placeholders until Steps 4-7. `mainClassName` is the Shell's scroll container class, so the Lab scrolls like the
+ * other screens.
+ * @param {{ mainClassName?: string }} props
+ */
+export default function LabScreen({ mainClassName }) {
+  const { view, questionId } = useLabRoute();
+  const runs = useEvalResource("runs", listEvalRuns);
+  const dataset = useEvalResource("dataset", getEvalDataset);
+  const [stored, setStored] = useState(() => ({
+    run: readStored(RUN_KEY),
+    compare: readStored(COMPARE_KEY),
+    k: readStored(K_KEY),
+  }));
+
+  const list = runs.data?.runs ?? [];
+  const storedRun = stored.run ? list.find((r) => r.id === stored.run) : null;
+  const run = storedRun ?? defaultRun(list);
+  // A remembered run that has since been deleted falls back to the newest reviewed one, and says so.
+  const staleRun = runs.status === "ready" && Boolean(stored.run) && !storedRun;
+  const compare = stored.compare && stored.compare !== run?.id ? list.find((r) => r.id === stored.compare) : null;
+  const ks = run?.ks ?? [];
+  const k = ks.find((x) => kKey(x) === stored.k) ?? (ks.includes(5) ? 5 : ks[0]);
+
+  const choose = (patch) => {
+    setStored((prev) => ({ ...prev, ...patch }));
+    if ("run" in patch) writeStored(RUN_KEY, patch.run);
+    if ("compare" in patch) writeStored(COMPARE_KEY, patch.compare);
+    if ("k" in patch) writeStored(K_KEY, patch.k);
+  };
+
+  const answersHref = questionId ? `#/lab/answers/${encodeURIComponent(questionId)}` : undefined;
+
+  const controls =
+    view === "retrieval" && run ? (
+      <>
+        <Select
+          label="Run"
+          prefix="Run ·"
+          value={run.id}
+          options={list.map((r) => ({ value: r.id, label: runLabel(r) }))}
+          onChange={(id) => choose({ run: id })}
+        />
+        <Select
+          label="Compare with"
+          prefix="Compare with ·"
+          value={compare?.id ?? NO_COMPARE}
+          options={[
+            { value: NO_COMPARE, label: "No comparison" },
+            ...list.filter((r) => r.id !== run.id).map((r) => ({ value: r.id, label: runLabel(r) })),
+          ]}
+          onChange={(id) => choose({ compare: id || null })}
+        />
+        {ks.length > 1 ? (
+          <Segmented
+            label="Top k"
+            value={String(k)}
+            options={ks.map((x) => ({ value: String(x), label: `k = ${x}` }))}
+            onChange={(value) => choose({ k: value })}
+          />
+        ) : null}
+      </>
+    ) : null;
+
+  const n = dataset.data?.questions?.length;
+  const repo = run?.repo ?? dataset.data?.repo;
+
+  let body;
+  if (runs.status === "loading" || runs.status === "idle") {
+    body = <div className={styles.skeleton} aria-busy="true" aria-label="Loading the Lab" />;
+  } else if (runs.status === "error") {
+    body = (
+      <ErrorCard error={runs.error} context="eval">
+        <Button variant="secondary" onClick={runs.retry}>
+          Try again
+        </Button>
+      </ErrorCard>
+    );
+  } else if (view === "retrieval") {
+    body = (
+      <>
+        {list.length === 0 ? (
+          <StateCard title="No eval runs yet">
+            Run the evaluation from the command line (npm run eval) and its results will show up here.
+          </StateCard>
+        ) : (
+          <>
+            <StatusBanner tone="warning" icon="alert" title={caveatText({ repo, n })} />
+            {staleRun ? (
+              <StatusBanner tone="warning" icon="alert" title="That run is no longer there">
+                <p>Showing the newest reviewed run instead.</p>
+              </StatusBanner>
+            ) : null}
+            {dataset.status === "error" ? <ErrorCard error={dataset.error} context="eval" /> : null}
+            <p className={styles.placeholder} data-testid="lab-retrieval">
+              Retrieval charts for {run ? runLabel(run) : "the selected run"}, k = {k}.
+            </p>
+          </>
+        )}
+      </>
+    );
+  } else if (view === "answers") {
+    body = (
+      <p className={styles.placeholder} data-testid="lab-answers" data-question={questionId ?? ""}>
+        Saved answers{questionId ? ` for ${questionId}` : ""}.
+      </p>
+    );
+  } else {
+    body = (
+      <p className={styles.placeholder} data-testid="lab-review">
+        Review notes.
+      </p>
+    );
+  }
+
+  return (
+    <>
+      <LabTopBar view={view} answersHref={answersHref} onReload={reloadEval}>
+        {controls}
+      </LabTopBar>
+      <main className={mainClassName} data-route="lab">
+        <div className={styles.body}>{body}</div>
+      </main>
+    </>
+  );
+}

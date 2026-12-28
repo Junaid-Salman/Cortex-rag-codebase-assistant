@@ -1,13 +1,14 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { parseLabRoute } from "./labData.js";
 
-const ROUTES = ["repos", "ask"];
+const ROUTES = ["repos", "ask", "lab"];
 
 function subscribe(callback) {
   window.addEventListener("hashchange", callback);
   return () => window.removeEventListener("hashchange", callback);
 }
 
-/** "repos" | "ask" for `#/repos` and `#/ask`; null for anything else (the caller picks the default). */
+/** "repos" | "ask" | "lab" for `#/repos`, `#/ask` and `#/lab...` (the rest of a Lab hash is `useLabRoute`'s); null for anything else (the caller picks the default). */
 export function parseRoute(hash) {
   const name = String(hash ?? "")
     .replace(/^#\/?/, "")
@@ -15,11 +16,21 @@ export function parseRoute(hash) {
   return ROUTES.includes(name) ? name : null;
 }
 
-/** Hash routing for two screens, no router dependency. Returns the current route (or null) and `navigate(name)`. */
+/** Hash routing for three screens, no router dependency. Returns the current route (or null) and `navigate(name)`. */
 export function useHashRoute() {
   const route = useSyncExternalStore(subscribe, () => parseRoute(window.location.hash));
   const navigate = useCallback((name) => {
     if (ROUTES.includes(name)) window.location.hash = `#/${name}`;
   }, []);
   return [route, navigate];
+}
+
+/**
+ * The Lab's sub-route (Q42): `#/lab`, `#/lab/retrieval`, `#/lab/answers/<qid>`, `#/lab/review`. Every view change sets
+ * the hash, so Back and Forward work; unknown paths are the retrieval view.
+ * @returns {{ view: "retrieval" | "answers" | "review", questionId: string | null }}
+ */
+export function useLabRoute() {
+  const hash = useSyncExternalStore(subscribe, () => window.location.hash);
+  return useMemo(() => parseLabRoute(hash), [hash]);
 }

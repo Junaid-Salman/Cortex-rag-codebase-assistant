@@ -1,0 +1,176 @@
+import { test, beforeEach, afterEach, vi } from "vitest";
+import assert from "node:assert/strict";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import AppProviders from "../AppProviders.jsx";
+import Shell from "../Shell.jsx";
+import { clearEvalCache } from "../lib/evalCache.js";
+import { READY, stubApi } from "../test/fakeApi.js";
+import LabScreen from "./LabScreen.jsx";
+
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
+
+const RUNS = [
+  { id: "eval-2026-10-16T11-54-48-975Z", createdAt: "2026-10-16T11:54:48.975Z", repo: "social-network", status: "reviewed", ks: [5, 10], configs: ["naive", "ast", "hybrid", "graph"] },
+  { id: "eval-2026-10-15T16-13-49-031Z", createdAt: "2026-10-15T16:13:49.031Z", repo: "social-network", status: "reviewed", ks: [5, 10], configs: ["naive", "ast", "hybrid", "graph"] },
+]; // prettier-ignore
+const DATASET = {
+  status: "reviewed",
+  repo: "social-network",
+  questions: Array.from({ length: 20 }, (_, i) => ({ id: `q${i}`, type: "semantic", question: "?", expectedFiles: [], evidence: "" })),
+}; // prettier-ignore
+
+/** Stub the shell calls plus the two eval routes; `api.evalCalls` counts requests per route. */
+function setup({ runs = RUNS, runsResponse } = {}) {
+  const api = stubApi({ repos: [READY("a")] });
+  api.evalCalls = { runs: 0, dataset: 0 };
+  api.extra = (url) => {
+    if (url === "/api/v1/eval/runs") {
+      api.evalCalls.runs++;
+      return runsResponse ? runsResponse() : json({ runs });
+    }
+    if (url === "/api/v1/eval/dataset") {
+      api.evalCalls.dataset++;
+      return json(DATASET);
+    }
+    throw new Error(url);
+  };
+  return api;
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  clearEvalCache();
+  window.location.hash = "#/lab";
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const flush = () => act(async () => {});
+async function mount() {
+  render(
+    <AppProviders>
+      <Shell />
+    </AppProviders>,
+  );
+  await flush();
+}
+const goto = (hash) =>
+  act(async () => {
+    window.location.hash = hash;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+test("the caveat banner is built from the data: repo and question count", async () => {
+  setup();
+  await mount();
+  assert.ok(
+    screen.getByText("Measured on one repo (social-network), 20 hand-checked questions, one run each — read differences as signals, not proof."),
+  ); // prettier-ignore
+});
+
+test("the newest reviewed run is selected by default and k defaults to 5", async () => {
+  setup();
+  await mount();
+  assert.equal(screen.getByRole("combobox", { name: "Run" }).value, RUNS[0].id);
+  assert.equal(screen.getByRole("radio", { name: "k = 5" }).getAttribute("aria-checked"), "true");
+  assert.equal(screen.getByRole("combobox", { name: "Compare with" }).value, "");
+});
+
+test("choices are remembered in localStorage; a stale run id falls back with a note, an unknown k and compare are ignored", async () => {
+  setup();
+  localStorage.setItem("cortex.lab.run", "eval-gone");
+  localStorage.setItem("cortex.lab.compare", "eval-also-gone");
+  localStorage.setItem("cortex.lab.k", "7");
+  await mount();
+  assert.ok(screen.getByText("That run is no longer there"));
+  assert.equal(screen.getByRole("combobox", { name: "Run" }).value, RUNS[0].id);
+  assert.equal(screen.getByRole("combobox", { name: "Compare with" }).value, "");
+  assert.equal(screen.getByRole("radio", { name: "k = 5" }).getAttribute("aria-checked"), "true");
+
+  fireEvent.change(screen.getByRole("combobox", { name: "Run" }), { target: { value: RUNS[1].id } });
+  fireEvent.click(screen.getByRole("radio", { name: "k = 10" }));
+  assert.equal(localStorage.getItem("cortex.lab.run"), RUNS[1].id);
+  assert.equal(localStorage.getItem("cortex.lab.k"), "10");
+  assert.equal(screen.queryByText("That run is no longer there"), null);
+});
+
+test("API down: error card with Try again, which refetches", async () => {
+  const api = setup({ runsResponse: () => json({ error: { code: "INTERNAL", message: "boom", hint: null } }, 500) });
+  await mount();
+  assert.ok(screen.getByRole("alert"));
+  assert.ok(screen.getByText("Something broke inside Cortex"));
+  api.evalCalls.runs = 0;
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+  assert.equal(api.evalCalls.runs, 1);
+});
+
+test("no runs: an empty card on the Retrieval view only", async () => {
+  setup({ runs: [] });
+  await mount();
+  assert.ok(screen.getByRole("heading", { name: "No eval runs yet" }));
+  await goto("#/lab/review");
+  assert.equal(screen.queryByRole("heading", { name: "No eval runs yet" }), null);
+  assert.ok(screen.getByTestId("lab-review"));
+});
+
+test("deep URL #/lab/answers/c01 opens the Answers view on that question", async () => {
+  setup();
+  window.location.hash = "#/lab/answers/c01";
+  await mount();
+  assert.equal(screen.getByTestId("lab-answers").dataset.question, "c01");
+  assert.equal(screen.getByRole("link", { name: "Answers" }).getAttribute("aria-current"), "page");
+  assert.equal(screen.getByRole("link", { name: "Answers" }).getAttribute("href"), "#/lab/answers/c01");
+});
+
+test("the sub-nav is on all three views, follows the hash and sets it on click", async () => {
+  setup();
+  await mount();
+  for (const [hash, name] of [
+    ["#/lab/retrieval", "Retrieval"],
+    ["#/lab/answers/c01", "Answers"],
+    ["#/lab/review", "Review notes"],
+  ]) {
+    await goto(hash);
+    const nav = screen.getByRole("navigation", { name: "Lab views" });
+    assert.equal(nav.querySelectorAll("a").length, 3);
+    assert.equal(screen.getByRole("link", { name }).getAttribute("aria-current"), "page");
+  }
+  await act(async () => {
+    fireEvent.click(screen.getByRole("link", { name: "Retrieval" }));
+    await new Promise((resolve) => setTimeout(resolve, 0)); // jsdom applies the fragment navigation on a later task
+  });
+  assert.equal(window.location.hash, "#/lab/retrieval");
+});
+
+test("the controls (run, compare, k) are on the Retrieval view only", async () => {
+  setup();
+  await mount();
+  assert.ok(screen.getByRole("combobox", { name: "Run" }));
+  await goto("#/lab/review");
+  assert.equal(screen.queryByRole("combobox", { name: "Run" }), null);
+});
+
+test("the Lab has no health pill, and keeps the shared TopBar out", async () => {
+  setup();
+  await mount();
+  assert.equal(screen.queryByRole("heading", { name: "Repositories" }), null);
+  assert.equal(document.querySelectorAll("header").length, 1, "only the Lab's own top bar");
+});
+
+test("Reload data refetches every mounted eval resource (runs, dataset) exactly once", async () => {
+  const api = setup();
+  await mount();
+  assert.deepEqual(api.evalCalls, { runs: 1, dataset: 1 });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Reload data" })));
+  assert.deepEqual(api.evalCalls, { runs: 2, dataset: 2 });
+});
+
+test("LabScreen renders its own <main> with the class it is given", async () => {
+  setup();
+  render(
+    <AppProviders>
+      <LabScreen mainClassName="scroller" />
+    </AppProviders>,
+  );
+  await flush();
+  assert.ok(document.querySelector("main.scroller[data-route='lab']"));
+});

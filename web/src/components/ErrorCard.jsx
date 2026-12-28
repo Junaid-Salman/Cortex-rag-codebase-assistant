@@ -8,7 +8,7 @@ import styles from "./ErrorCard.module.css";
  * the call site passes in (Try again, Check again, ...). Copy comes from `getCopy`, so unknown codes still show the
  * API's own message and hint.
  * @param {{ error: { code?: string, message?: string, hint?: string | null, details?: object | null },
- *   context?: "ask" | "attach" | "index" | "file" | "job" | "default", children?: import("react").ReactNode }} props
+ *   context?: "ask" | "attach" | "index" | "file" | "job" | "eval" | "review" | "default", children?: import("react").ReactNode }} props
  */
 export default function ErrorCard({ error, context = "default", children }) {
   const copy = getCopy(error?.code, context, error);
