@@ -62,6 +62,42 @@ export default function LabAnswers({ data, current, fallbackFrom }) {
     );
   }
 
+  // Until every set is in, the question is only the one asked for in the URL (or none yet): wait, don't guess.
+  const failedSets = sets.filter((set) => set.status === "error");
+  const retryCard = (set) => (
+    <ErrorCard key={set.id} error={set.error} context="eval">
+      <Button variant="secondary" onClick={set.retry}>
+        Try again
+      </Button>
+    </ErrorCard>
+  );
+  const datasetCard =
+    dataset.status === "error" ? (
+      <ErrorCard error={dataset.error} context="eval">
+        <Button variant="secondary" onClick={dataset.retry}>
+          Try again
+        </Button>
+      </ErrorCard>
+    ) : null;
+  if (!current) {
+    if (failedSets.length > 0 || datasetCard) {
+      return (
+        <>
+          {datasetCard}
+          {failedSets.map(retryCard)}
+        </>
+      );
+    }
+    if (!data.settled) {
+      return <div className={styles.skeleton} aria-busy="true" aria-label="Loading the answers" />;
+    }
+    return (
+      <StateCard title="None of the saved answers match a question in the current question set">
+        <p>The saved answers and the question set have no question in common, so there is nothing to show.</p>
+      </StateCard>
+    );
+  }
+
   const answers = sets.map((set) => ({
     set,
     answer: set.status === "ready" ? set.data.answers?.find((a) => a.id === current) : null,
@@ -79,13 +115,14 @@ export default function LabAnswers({ data, current, fallbackFrom }) {
       {showNote ? (
         <StatusBanner tone="warning" icon="alert" title={`No saved answer for ${note.from}; showing ${note.to}`} />
       ) : null}
+      {datasetCard}
       {dataset.data?.status === "draft" ? (
         <StatusBanner tone="warning" icon="alert" title="The question set is still a draft" />
       ) : null}
       <StatusBanner
         tone="neutral"
         icon="clock"
-        title={`One sample per answer; most answers were generated before the comment-chunk fix${model ? ` (model ${model})` : ""}`}
+        title={`Most answers were generated before the comment-chunk fix${model ? ` (model ${model})` : ""}`}
       />
       <header className={styles.question}>
         <p className={styles.meta}>
@@ -107,11 +144,7 @@ export default function LabAnswers({ data, current, fallbackFrom }) {
           set.status === "ready" ? (
             <AnswerColumn key={set.id} meta={set.data.meta} answer={answer} ask={ask} />
           ) : set.status === "error" ? (
-            <ErrorCard key={set.id} error={set.error} context="eval">
-              <Button variant="secondary" onClick={set.retry}>
-                Try again
-              </Button>
-            </ErrorCard>
+            retryCard(set)
           ) : (
             <div key={set.id} className={styles.skeleton} aria-busy="true" aria-label={`Loading ${set.id}`} />
           ),

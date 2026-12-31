@@ -25,7 +25,7 @@ const ANSWER = (over = {}) => ({
   ...over,
 });
 const META = (over = {}) => ({ id: "answers-cited", promptVersion: "cited", ...over });
-const ASK = { status: "ready", open: () => {} };
+const ASK = { status: "ready", tag: "social-network", open: () => {} };
 const bar = () => document.querySelector("[data-tone]");
 
 test("title and subtitle come from the label map; an unknown set falls back to its prompt version and id", () => {
@@ -124,4 +124,11 @@ test("cited chips show the full repo path (with the line range), never just the 
   assert.ok(screen.getByText("controller/postController.js:21-41"));
   assert.equal(screen.queryByText("postController.js:21-41"), null);
   assert.ok(screen.getByRole("link", { name: "Open controller/postController.js in Ask" }));
+});
+
+test("each Open in Ask link carries the tag and the encoded path, so it works without a click", () => {
+  render(<AnswerColumn meta={META()} answer={ANSWER()} ask={ASK} />);
+  const hrefs = screen.getAllByRole("link", { name: /in Ask$/ }).map((a) => a.getAttribute("href"));
+  assert.ok(hrefs.length > 0);
+  for (const href of hrefs) assert.match(href, /^#\/ask\?tag=social-network&file=[^&]+$/);
 });

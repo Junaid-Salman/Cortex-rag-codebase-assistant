@@ -163,12 +163,12 @@ test("no badge without a compare run, and none when nothing differs", () => {
   assert.equal(screen.queryByText(/changed vs/), null);
 });
 
-test("Open in Ask: an enabled link with an encoded file param and the lines-may-have-moved tooltip, selecting the tag on click", () => {
+test("Open in Ask: an enabled link with the tag and an encoded file param and the lines-may-have-moved tooltip, selecting the tag on click", () => {
   const open = vi_fn();
-  render(table({ ask: { status: "ready", open } }));
+  render(table({ ask: { status: "ready", tag: "social-network", open } }));
   expand("t02");
   const link = screen.getAllByRole("link", { name: "Open routes/files.js in Ask" })[0];
-  assert.equal(link.getAttribute("href"), "#/ask?file=routes%2Ffiles.js");
+  assert.equal(link.getAttribute("href"), "#/ask?tag=social-network&file=routes%2Ffiles.js");
   assert.equal(link.getAttribute("title"), "Lines may have moved since this run");
   fireEvent.click(link);
   assert.equal(open.calls, 1);

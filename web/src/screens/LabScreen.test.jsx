@@ -33,10 +33,12 @@ const DATASET = {
 }; // 20 questions
 
 /** Stub the shell calls plus the two eval routes; `api.evalCalls` counts requests per route. */
-function setup({ runs = RUNS, runsResponse } = {}) {
+function setup({ runs = RUNS, runsResponse, respond } = {}) {
   const api = stubApi({ repos: [READY("a")] });
   api.evalCalls = { runs: 0, dataset: 0, run: 0 };
   api.extra = (url) => {
+    const custom = respond?.(url);
+    if (custom) return custom;
     if (url === "/api/v1/eval/runs") {
       api.evalCalls.runs++;
       return runsResponse ? runsResponse() : json({ runs });
@@ -222,3 +224,113 @@ test("a single polite status announces the whole view: loading, then loaded", as
   assert.equal(live().length, 1);
   assert.equal(live()[0].textContent, "Retrieval loaded");
 });
+
+const err500 = () => json({ error: { code: "INTERNAL", message: "boom", hint: null } }, 500);
+const live = () => document.querySelector('[aria-live="polite"]').textContent;
+
+test("S3: the dataset error card has Try again, which refetches the dataset only", async () => {
+  let fail = true;
+  const api = setup({ respond: (url) => (url === "/api/v1/eval/dataset" && fail ? err500() : undefined) });
+  await mount();
+  assert.ok(screen.getByText("Something broke inside Cortex"));
+  const before = { ...api.evalCalls };
+  fail = false;
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+  assert.equal(api.evalCalls.dataset, before.dataset + 1);
+  assert.equal(api.evalCalls.runs, before.runs, "the run list is not refetched");
+  assert.equal(api.evalCalls.run, before.run);
+  assert.equal(screen.queryByText("Something broke inside Cortex"), null);
+});
+
+test("S4: Retrieval announces nothing when the run list fails", async () => {
+  setup({ runsResponse: err500 });
+  await mount();
+  assert.equal(live(), "");
+});
+
+test("S4: Retrieval announces nothing when the list loads but the selected run's detail fails", async () => {
+  setup({ respond: (url) => (/^\/api\/v1\/eval\/runs\/[^/]+$/.test(url) ? err500() : undefined) });
+  await mount();
+  assert.equal(live(), "");
+});
+
+test("S4: Answers says loading until every set has settled, then loaded", async () => {
+  let release;
+  const gate = new Promise((resolve) => (release = resolve));
+  window.location.hash = "#/lab/answers/c01";
+  setup({ respond: (url) => (url === "/api/v1/eval/answers/answers-cited" ? gate.then(() => json(answerSetPayload("answers-cited"))) : undefined) });
+  await mount();
+  assert.equal(live(), "Loading Answers\u2026");
+  await act(async () => release());
+  assert.equal(live(), "Answers loaded");
+}); // prettier-ignore
+
+test("S4: Answers announces nothing when the list fails", async () => {
+  window.location.hash = "#/lab/answers/c01";
+  setup({ respond: (url) => (url === "/api/v1/eval/answers" ? err500() : undefined) });
+  await mount();
+  assert.equal(live(), "");
+});
+
+test("S4: Answers announces nothing when one set fails", async () => {
+  window.location.hash = "#/lab/answers/c01";
+  setup({ respond: (url) => (url === "/api/v1/eval/answers/answers-legacy" ? err500() : undefined) });
+  await mount();
+  assert.equal(live(), "");
+});
+
+test("S4: Review says loading, then loaded", async () => {
+  window.location.hash = "#/lab/review";
+  let release;
+  const gate = new Promise((resolve) => (release = resolve));
+  setup({ respond: (url) => (url === "/api/v1/eval/review" ? gate.then(() => json({ text: REVIEW_TEXT })) : undefined) });
+  await mount();
+  assert.equal(live(), "Loading Review notes\u2026");
+  await act(async () => release());
+  assert.equal(live(), "Review notes loaded");
+}); // prettier-ignore
+
+test("S4: Review announces nothing on a 500", async () => {
+  window.location.hash = "#/lab/review";
+  setup({ respond: (url) => (url === "/api/v1/eval/review" ? err500() : undefined) });
+  await mount();
+  assert.equal(live(), "");
+});
+
+test("S4: Review announces 'No review notes yet' on a 404", async () => {
+  window.location.hash = "#/lab/review";
+  setup({
+    respond: (url) =>
+      url === "/api/v1/eval/review"
+        ? json({ error: { code: "NOT_FOUND", message: "No such item.", hint: null } }, 404)
+        : undefined,
+  });
+  await mount();
+  assert.equal(live(), "No review notes yet");
+  assert.equal(document.querySelectorAll('[aria-live="polite"]').length, 1);
+});
+
+test("Reload data counts one run and one review request per generation on the Review view", async () => {
+  window.location.hash = "#/lab/review";
+  let reviews = 0;
+  setup({ respond: (url) => (url === "/api/v1/eval/review" ? (reviews++, json({ text: REVIEW_TEXT })) : undefined) });
+  await mount();
+  assert.equal(reviews, 1);
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Reload data" })));
+  assert.equal(reviews, 2);
+});
+
+test("S2: every Lab view states the caveats, built from the data (one run each / one sample per answer)", async () => {
+  setup();
+  await mount();
+  const run = "Measured on one repo (social-network), 20 hand-checked questions, one run each — read differences as signals, not proof.";
+  const sample = "Measured on one repo (social-network), 20 hand-checked questions, one sample per answer — read differences as signals, not proof.";
+  assert.ok(screen.getByText(run));
+  await goto("#/lab/answers/c01");
+  await flush();
+  assert.ok(screen.getByText(sample));
+  assert.equal(screen.queryByText(run), null);
+  await goto("#/lab/review");
+  await flush();
+  assert.ok(screen.getByText(sample));
+}); // prettier-ignore

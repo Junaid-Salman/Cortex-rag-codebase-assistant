@@ -297,11 +297,16 @@ export function parseLabRoute(hash) {
   return { view: "retrieval", questionId: null };
 }
 
-/** The caveat banner sentence (Figma wording) with the repo and question count filled in from the data. */
-export function caveatText({ repo, n } = {}) {
+/**
+ * The caveat banner sentence (Figma wording) with the repo and question count filled in from the data. `unit` is what
+ * one measurement is: `"run"` (retrieval: one run each, the default) or `"sample"` (answers and review: one sample per
+ * answer).
+ * @param {{ repo?: string, n?: number, unit?: "run" | "sample" }} [data]
+ */
+export function caveatText({ repo, n, unit = "run" } = {}) {
   const where = repo ? `one repo (${repo})` : "one repo";
   const what = Number.isFinite(n) && n > 0 ? `${n} hand-checked questions` : "hand-checked questions";
-  return `Measured on ${where}, ${what}, one run each \u2014 read differences as signals, not proof.`;
+  return `Measured on ${where}, ${what}, ${unit === "sample" ? "one sample per answer" : "one run each"} \u2014 read differences as signals, not proof.`;
 }
 
 /** Normalise a k for object lookups (`summary` / `perQuestion` keys are strings; `meta.ks` are numbers). */

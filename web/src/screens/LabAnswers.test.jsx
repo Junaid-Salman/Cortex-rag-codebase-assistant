@@ -96,11 +96,8 @@ test("an id answered by two sets has two columns; the caveat line names the mode
   setup();
   await mount("#/lab/answers/s02");
   assert.equal(columns().length, 2);
-  assert.ok(
-    screen.getByText(
-      /One sample per answer; most answers were generated before the comment-chunk fix \(model llama3\.1:8b\)/,
-    ),
-  );
+  assert.equal(screen.queryByText(/^One sample per answer/), null, "the caveat banner says it now, once");
+  assert.ok(screen.getByText(/Most answers were generated before the comment-chunk fix \(model llama3\.1:8b\)/));
 });
 
 test("no hash id: the first answered question (dataset order) is shown, with no fallback note", async () => {
@@ -246,4 +243,139 @@ test("a 500 on the review shows a one-line muted error with Try again; the answe
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Try again" })));
   assert.equal(api.counts.review, 2);
   assert.ok(screen.getByRole("complementary", { name: "Review notes for s02" }));
+});
+
+/** A set response the test releases by hand, so the order the sets arrive in is the test's choice. */
+function held(id) {
+  let release;
+  const promise = new Promise((resolve) => (release = resolve));
+  return { promise: () => promise.then(() => json(answerSetPayload(id))), release: () => act(async () => release()) };
+}
+const err500 = () => json({ error: { code: "INTERNAL", message: "boom", hint: null } }, 500);
+
+test("B1: a deep link keeps the requested id while the other sets load, whatever arrives first", async () => {
+  const cited = held("answers-cited");
+  const legacy = held("answers-legacy");
+  setup({ sets: { "answers-cited": cited.promise, "answers-legacy": legacy.promise } });
+  const replace = vi.spyOn(window.history, "replaceState");
+  await mount("#/lab/answers/t02");
+  // Only the small postfix set (c01) and the dataset are in: t02 belongs to a set still loading.
+  assert.equal(window.location.hash, "#/lab/answers/t02");
+  assert.equal(screen.queryByText(/No saved answer for/), null);
+  assert.ok(screen.getByText("t02 · structural"));
+  assert.equal(replace.mock.calls.length, 0, "the URL is not replaced before every set is in");
+  assert.equal(screen.queryByRole("navigation", { name: "Question navigation" }), null);
+  await legacy.release();
+  assert.equal(window.location.hash, "#/lab/answers/t02");
+  await cited.release();
+  assert.equal(window.location.hash, "#/lab/answers/t02");
+  assert.equal(screen.queryByText(/No saved answer for/), null);
+  assert.deepEqual(columns(), ["Cited prompt"]);
+  assert.equal(replace.mock.calls.length, 0);
+  replace.mockRestore();
+});
+
+test("B1: Reload data on a question keeps it while the sets refetch with the small set first", async () => {
+  const sets = {};
+  setup({ sets });
+  await mount("#/lab/answers/t02");
+  assert.deepEqual(columns(), ["Cited prompt"]);
+  const cited = held("answers-cited");
+  const legacy = held("answers-legacy");
+  sets["answers-cited"] = cited.promise;
+  sets["answers-legacy"] = legacy.promise;
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Reload data" })));
+  await flush();
+  assert.equal(window.location.hash, "#/lab/answers/t02");
+  assert.equal(screen.queryByText(/No saved answer for/), null);
+  await legacy.release();
+  await cited.release();
+  assert.equal(window.location.hash, "#/lab/answers/t02");
+  assert.equal(screen.queryByText(/No saved answer for/), null);
+  assert.deepEqual(columns(), ["Cited prompt"]);
+});
+
+test("B1: without an id nothing is shown (skeleton) until every set is in, then the first answered question", async () => {
+  const cited = held("answers-cited");
+  const legacy = held("answers-legacy");
+  setup({ sets: { "answers-cited": cited.promise, "answers-legacy": legacy.promise } });
+  await mount("#/lab/answers");
+  assert.ok(screen.getByLabelText("Loading the answers"));
+  assert.equal(screen.queryByText(/c01 · /), null, "never the partial list's first question");
+  assert.equal(screen.queryByRole("navigation", { name: "Question navigation" }), null);
+  await legacy.release();
+  assert.equal(screen.queryByText(/c01 · /), null);
+  await cited.release();
+  assert.ok(screen.getByText("s02 · semantic"));
+  assert.ok(screen.getByRole("navigation", { name: "Question navigation" }));
+  assert.equal(screen.queryByText(/No saved answer for/), null);
+});
+
+test("B1: an unknown id still falls back with the note, but only once every set has loaded", async () => {
+  const cited = held("answers-cited");
+  setup({ sets: { "answers-cited": cited.promise } });
+  await mount("#/lab/answers/zz9");
+  assert.equal(window.location.hash, "#/lab/answers/zz9");
+  assert.equal(screen.queryByText(/No saved answer for/), null);
+  await cited.release();
+  assert.ok(screen.getByText("No saved answer for zz9; showing s02"));
+  assert.equal(window.location.hash, "#/lab/answers/s02");
+});
+
+test("Q51: a failed set never triggers the fallback; the id is kept and Try again brings its answers", async () => {
+  let fail = true;
+  setup({ sets: { "answers-cited": () => (fail ? err500() : json(answerSetPayload("answers-cited"))) } });
+  await mount("#/lab/answers/t02");
+  assert.equal(window.location.hash, "#/lab/answers/t02");
+  assert.equal(screen.queryByText(/No saved answer for/), null);
+  assert.ok(screen.getByText("t02 · structural"));
+  assert.ok(screen.getByText("Something broke inside Cortex"));
+  assert.equal(screen.queryByRole("navigation", { name: "Question navigation" }), null);
+  fail = false;
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+  assert.deepEqual(columns(), ["Cited prompt"]);
+  assert.equal(window.location.hash, "#/lab/answers/t02");
+  assert.equal(screen.queryByText(/No saved answer for/), null);
+});
+
+test("every set failing keeps the id and shows one error card per set", async () => {
+  setup({ sets: { "answers-cited": err500, "answers-legacy": err500, "answers-cited-postfix": err500 } });
+  await mount("#/lab/answers/t02");
+  assert.equal(window.location.hash, "#/lab/answers/t02");
+  assert.equal(screen.getAllByRole("button", { name: "Try again" }).length, 3);
+  assert.ok(screen.getByText("t02 · structural"));
+});
+
+test("with no id and every set failing there are only the error cards", async () => {
+  setup({ sets: { "answers-cited": err500, "answers-legacy": err500, "answers-cited-postfix": err500 } });
+  await mount("#/lab/answers");
+  assert.equal(screen.getAllByRole("button", { name: "Try again" }).length, 3);
+  assert.equal(screen.queryByText(/ · semantic| · cross-file/), null);
+});
+
+test("Q52: a dataset failure shows an error card with Try again, keeps the id and replaces nothing", async () => {
+  let fail = true;
+  const api = setup();
+  const base = api.extra;
+  api.extra = (url) => (url === "/api/v1/eval/dataset" && fail ? (api.counts.dataset++, err500()) : base(url));
+  api.counts.dataset = 0;
+  await mount("#/lab/answers/t02");
+  assert.ok(screen.getByText("Something broke inside Cortex"));
+  assert.equal(window.location.hash, "#/lab/answers/t02");
+  assert.equal(screen.queryByText(/No saved answer for/), null);
+  fail = false;
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+  assert.equal(api.counts.dataset, 2, "Try again refetches the dataset");
+  assert.equal(screen.queryByText("Something broke inside Cortex"), null);
+  assert.ok(screen.getByRole("heading", { name: "Who calls protect?" }));
+});
+
+test("Q52: a dataset that shares no id with the saved answers says so", async () => {
+  setup({ dataset: { ...DATASET, questions: [{ id: "zz1", type: "semantic", question: "?", expectedFiles: [] }] } });
+  await mount("#/lab/answers/c01");
+  assert.ok(
+    screen.getByRole("heading", { name: "None of the saved answers match a question in the current question set" }),
+  );
+  assert.equal(screen.queryAllByRole("article").length, 0);
+  assert.equal(window.location.hash, "#/lab/answers/c01");
 });

@@ -229,6 +229,15 @@ test("caveatText fills the repo and question count, and degrades without them; k
   assert.equal(kKey(5), "5");
 });
 
+test("caveatText with unit sample says one sample per answer; the default stays one run each", () => {
+  assert.equal(
+    caveatText({ repo: "social-network", n: 20, unit: "sample" }),
+    "Measured on one repo (social-network), 20 hand-checked questions, one sample per answer \u2014 read differences as signals, not proof.",
+  );
+  assert.match(caveatText({ unit: "sample" }), /^Measured on one repo, hand-checked questions, one sample per answer/);
+  assert.equal(caveatText({ repo: "r", n: 3, unit: "run" }), caveatText({ repo: "r", n: 3 }));
+});
+
 test("questionRows joins the configs by id, takes text and evidence from the dataset and keeps dataset order", () => {
   const perQuestion = {
     naive: [

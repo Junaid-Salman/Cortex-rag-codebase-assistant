@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { test, beforeEach, afterEach, vi } from "vitest";
 import assert from "node:assert/strict";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import AppProviders from "../AppProviders.jsx";
 import { HEALTH_OK, READY, stubApi } from "../test/fakeApi.js";
+import RepoSwitcher from "../components/RepoSwitcher.jsx";
 import AskScreen from "./AskScreen.jsx";
 
 const enc = new TextEncoder();
@@ -628,4 +630,115 @@ test("H2: Stop -> Ask again (BUSY, finishing) recovers once the server frees the
   });
   assert.equal(api.asks.length, 3, "the retry reached the API");
   assert.ok(screen.getByText("Looking through the code…"));
+});
+
+// "Open in Ask" links carry the tag (S1): `#/ask?tag=<tag>&file=<path>`.
+const LINK_ROUTES = {
+  "/api/v1/repos/social-network/file?path=routes%2Ffiles.js": () => json(fileBody("routes/files.js")),
+  "/api/v1/repos/social-network/graph?file=routes%2Ffiles.js": () =>
+    json({ symbolsInFile: [], imports: [], importers: [], warnings: [] }),
+  "/api/v1/repos/a/file?path=routes%2Ffiles.js": () => json(fileBody("routes/files.js")),
+  "/api/v1/repos/a/graph?file=routes%2Ffiles.js": () =>
+    json({ symbolsInFile: [], imports: [], importers: [], warnings: [] }),
+};
+const LINK = "#/ask?tag=social-network&file=routes%2Ffiles.js";
+async function mountAt(hash, ui = <AskScreen />) {
+  window.location.hash = hash;
+  render(<AppProviders>{ui}</AppProviders>);
+  await flush();
+}
+const viewer = () => screen.getByRole("region", { name: "Code viewer" });
+const fileCalls = (api) => api.calls.filter((u) => u.includes("/file?path="));
+
+test("S1: a tagged link selects its repo once repos have loaded, and opens the file there", async () => {
+  localStorage.setItem("cortex.selectedTag", "a");
+  const api = scripted([READY("a"), READY("social-network")], LINK_ROUTES);
+  await mountAt(LINK);
+  assert.ok(within(viewer()).getByTitle("routes/files.js"));
+  assert.equal(localStorage.getItem("cortex.selectedTag"), "social-network");
+  assert.ok(screen.getByRole("heading", { name: "What would you like to know about social-network?" }));
+  assert.deepEqual(fileCalls(api), ["/api/v1/repos/social-network/file?path=routes%2Ffiles.js"], "never against a");
+  assert.equal(screen.queryByText(/That link is for/), null);
+});
+
+test("S1: the link's tag is already selected: the file opens, no note", async () => {
+  localStorage.setItem("cortex.selectedTag", "social-network");
+  scripted([READY("a"), READY("social-network")], LINK_ROUTES);
+  await mountAt(LINK);
+  assert.ok(within(viewer()).getByTitle("routes/files.js"));
+  assert.equal(screen.queryByText(/That link is for/), null);
+});
+
+test("S1: an unknown tag keeps the current repo, opens no file and says so", async () => {
+  const api = scripted([READY("a")], LINK_ROUTES);
+  await mountAt(LINK);
+  assert.ok(screen.getByText("That link is for social-network, which isn't registered here"));
+  assert.equal(fileCalls(api).length, 0);
+  assert.equal(within(viewer()).queryByTitle("routes/files.js"), null);
+  assert.ok(screen.getByRole("heading", { name: "What would you like to know about a?" }));
+});
+
+test("S1: a tag that is still indexing keeps the current repo, opens no file and says why", async () => {
+  const api = scripted([READY("a"), READY("social-network", { state: "partial" })], LINK_ROUTES);
+  await mountAt(LINK);
+  assert.ok(screen.getByText("That link is for social-network; Ask works once its index is ready"));
+  assert.equal(fileCalls(api).length, 0);
+  assert.ok(screen.getByRole("heading", { name: "What would you like to know about a?" }));
+});
+
+function Remountable() {
+  const [n, setN] = useState(0);
+  return (
+    <>
+      <button onClick={() => setN(n + 1)}>remount</button>
+      <AskScreen key={n} />
+    </>
+  );
+}
+
+test("S1/PR1: an answer running on another repo blocks the switch; the file stays closed and the note says why", async () => {
+  localStorage.setItem("cortex.selectedTag", "a");
+  const api = scripted([READY("a"), READY("social-network")], LINK_ROUTES);
+  await mountAt("#/ask", <Remountable />);
+  await ask("q");
+  assert.equal(api.asks.length, 1);
+  window.location.hash = LINK;
+  fireEvent.click(screen.getByRole("button", { name: "remount" }));
+  await flush();
+  assert.equal(localStorage.getItem("cortex.selectedTag"), "a", "no switch mid-answer");
+  assert.ok(
+    screen.getByText("That link is for social-network. Wait for the answer on a or stop it, then open the link again"),
+  );
+  assert.equal(fileCalls(api).length, 0);
+});
+
+test("S1/PR1: an answer running on the link's own repo does not block it", async () => {
+  localStorage.setItem("cortex.selectedTag", "social-network");
+  const api = scripted([READY("a"), READY("social-network")], LINK_ROUTES);
+  await mountAt("#/ask", <Remountable />);
+  await ask("q");
+  window.location.hash = LINK;
+  fireEvent.click(screen.getByRole("button", { name: "remount" }));
+  await flush();
+  assert.ok(within(viewer()).getByTitle("routes/files.js"));
+  assert.equal(screen.queryByText(/That link is for/), null);
+  assert.equal(api.asks.length, 1);
+});
+
+test("S1: switching repos after a link hides the link's file for the other repo", async () => {
+  localStorage.setItem("cortex.selectedTag", "a");
+  const api = scripted([READY("a"), READY("social-network")], LINK_ROUTES);
+  await mountAt(
+    LINK,
+    <>
+      <RepoSwitcher />
+      <AskScreen />
+    </>,
+  );
+  assert.ok(within(viewer()).getByTitle("routes/files.js"));
+  const before = fileCalls(api).length;
+  fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "a" } });
+  await flush();
+  assert.equal(within(viewer()).queryByTitle("routes/files.js"), null);
+  assert.equal(fileCalls(api).length, before, "no request for the file against the other repo");
 });

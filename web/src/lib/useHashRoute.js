@@ -38,14 +38,17 @@ export function useLabRoute() {
 /**
  * The Ask screen's hash parameters, parsed strictly. `files` is a flag only as a bare query key (`#/ask?files`, the
  * Repos "Files" action); `file=<path>` is a URL-encoded repo path to open in the viewer (the Lab's "Open in Ask").
- * A path that merely contains the word "files" (`routes/files.js`) is never mistaken for the flag.
- * @returns {{ files: boolean, file: string | null }}
+ * A path that merely contains the word "files" (`routes/files.js`) is never mistaken for the flag. `tag=<tag>` names
+ * the repo the file belongs to; it is only compared with the registered tags, so a length cap and no NUL is enough.
+ * @returns {{ files: boolean, file: string | null, tag: string | null }}
  */
 export function parseAskParams(hash) {
   const query = String(hash ?? "").split("?")[1] ?? "";
   const params = new URLSearchParams(query);
   const file = params.get("file");
+  const tag = params.get("tag");
   return {
+    tag: tag && tag.length <= 63 && !tag.includes("\0") ? tag : null,
     files: params.has("files") && params.get("files") === "",
     file: file && file.length <= 1000 && !file.includes("\0") ? file : null,
   };

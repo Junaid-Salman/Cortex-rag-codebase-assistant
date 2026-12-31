@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { getEvalDataset, listEvalRuns } from "../api/endpoints.js";
+import { getEvalDataset, getEvalReview, getEvalRun, listEvalRuns } from "../api/endpoints.js";
 import ErrorCard from "../components/ErrorCard.jsx";
 import CommandBox from "../components/CommandBox.jsx";
 import LabTopBar from "../components/LabTopBar.jsx";
@@ -9,6 +9,7 @@ import Select from "../components/Select.jsx";
 import StateCard from "../components/StateCard.jsx";
 import StatusBanner from "../components/StatusBanner.jsx";
 import { reloadEval } from "../lib/evalCache.js";
+import { getCopy } from "../lib/errorCopy.js";
 import { caveatText, defaultRun, kKey, neighbours, resolveQuestion, runLabel } from "../lib/labData.js";
 import { useLabRoute } from "../lib/useHashRoute.js";
 import { useEvalResource } from "../state/useEvalResource.js";
@@ -73,8 +74,13 @@ export default function LabScreen({ mainClassName }) {
   };
 
   const answers = useAnswersData(view === "answers");
-  const { id: current, fallbackFrom } = resolveQuestion(answers.answered, questionId);
-  const { prev, next } = neighbours(answers.answered, current);
+  // The question is decided only from a final list: every set in and none failed. Earlier, a question answered by a
+  // set still loading (or one that returned an error) would look unanswered and replace the URL with another id (B1).
+  const final = answers.settled && !answers.failed;
+  const { id: current, fallbackFrom } = final
+    ? resolveQuestion(answers.answered, questionId)
+    : { id: questionId, fallbackFrom: null };
+  const { prev, next } = final ? neighbours(answers.answered, current) : { prev: null, next: null };
   const answersHref = view === "answers" && current ? `#/lab/answers/${encodeURIComponent(current)}` : undefined;
 
   const controls =
@@ -106,7 +112,7 @@ export default function LabScreen({ mainClassName }) {
           />
         ) : null}
       </>
-    ) : view === "answers" && current ? (
+    ) : view === "answers" && current && final ? (
       <nav className={styles.nav} aria-label="Question navigation">
         {[
           { id: prev, text: `\u2190 ${prev}` },
@@ -134,10 +140,42 @@ export default function LabScreen({ mainClassName }) {
   const n = dataset.data?.questions?.length;
   const repo = run?.repo ?? dataset.data?.repo;
 
+  // The live region speaks once per outcome of the view's own data. A failure says nothing here: its error card is a
+  // `role="alert"` and already speaks (S4). The same keys as `LabRetrieval` / `LabReview`, so no extra request.
+  const selectedRun = useEvalResource(view === "retrieval" && run ? `run:${run.id}` : null, () => getEvalRun(run.id));
+  const review = useEvalResource(view === "review" ? "review" : null, getEvalReview);
   const viewName = { retrieval: "Retrieval", answers: "Answers", review: "Review notes" }[view];
-  const viewLoading =
-    view === "answers" ? answers.list.status === "loading" : view === "retrieval" ? runs.status === "loading" : false;
-  const announce = viewLoading ? `Loading ${viewName}…` : `${viewName} loaded`;
+  const viewState =
+    view === "answers"
+      ? answers.list.status === "error"
+        ? "error"
+        : answers.settled
+          ? answers.failed
+            ? "error"
+            : "ready"
+          : "loading"
+      : view === "review"
+        ? review.status === "error" && review.error?.code === "NOT_FOUND"
+          ? "missing"
+          : review.status
+        : runs.status === "ready" && run
+          ? selectedRun.status
+          : runs.status;
+  const announce =
+    viewState === "loading" || viewState === "idle"
+      ? `Loading ${viewName}\u2026`
+      : viewState === "missing"
+        ? getCopy("NOT_FOUND", "review", review.error).title
+        : viewState === "ready"
+          ? `${viewName} loaded`
+          : "";
+
+  // Answers and Review carry the same caveat as Retrieval ("one sample per answer"), built from the same data; it
+  // waits for the dataset so its repo and question count do not change under the reader.
+  const sampleCaveat =
+    view !== "retrieval" && dataset.status !== "loading" ? (
+      <StatusBanner tone="warning" icon="alert" title={caveatText({ repo, n, unit: "sample" })} />
+    ) : null;
 
   let body;
   if (view === "answers") {
@@ -173,7 +211,13 @@ export default function LabScreen({ mainClassName }) {
                 <p>Showing the newest reviewed run instead.</p>
               </StatusBanner>
             ) : null}
-            {dataset.status === "error" ? <ErrorCard error={dataset.error} context="eval" /> : null}
+            {dataset.status === "error" ? (
+              <ErrorCard error={dataset.error} context="eval">
+                <Button variant="secondary" onClick={dataset.retry}>
+                  Try again
+                </Button>
+              </ErrorCard>
+            ) : null}
             {run ? <LabRetrieval run={run} compare={compare} k={k} /> : null}
           </>
         )}
@@ -186,12 +230,15 @@ export default function LabScreen({ mainClassName }) {
       <LabTopBar view={view} answersHref={answersHref} onReload={reloadEval}>
         {controls}
       </LabTopBar>
-      {/* One polite announcement per view: loading, then loaded (not per panel). */}
+      {/* One polite announcement per view: loading, then loaded, and nothing on failure (not per panel). */}
       <p className="visually-hidden" role="status" aria-live="polite">
         {announce}
       </p>
       <main className={mainClassName} data-route="lab">
-        <div className={styles.body}>{body}</div>
+        <div className={styles.body}>
+          {sampleCaveat}
+          {body}
+        </div>
       </main>
     </>
   );

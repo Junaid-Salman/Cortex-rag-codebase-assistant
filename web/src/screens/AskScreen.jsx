@@ -44,12 +44,27 @@ export default function AskScreen() {
   // Hash parameters are read once on mount: `file=<path>` (the Lab's "Open in Ask") opens that file in the viewer and
   // `?files` (the Repos "Files" action) opens the viewer column as a file list.
   const [initial] = useState(() => parseAskParams(window.location.hash));
-  const [selection, setSelection] = useState(initial.file ? { file: initial.file, start: null, end: null } : null);
+  // `fromLink` marks the file a link opened: it belongs to the link's tag and is hidden while another repo is selected.
+  const [selection, setSelection] = useState(
+    initial.file ? { file: initial.file, start: null, end: null, fromLink: true } : null,
+  );
   const [symbolFocus, setSymbolFocus] = useState(null); // a function picked by name (viewer button or graph row)
   const [browsing, setBrowsing] = useState(initial.files);
   const [checked, setChecked] = useState(false);
   const inputRef = useRef(null);
   const endRef = useRef(null);
+
+  // A link's `tag=` is selected once repos have loaded, only if that repo exists, is ready and no answer is running on
+  // another tag (PR1). Otherwise the current repo stays and the note below says why.
+  const linkApplied = useRef(false);
+  useEffect(() => {
+    if (linkApplied.current || !loaded || !initial.tag) return;
+    linkApplied.current = true;
+    const repo = repos.find((r) => r.tag === initial.tag);
+    if (!repo || repo.state !== "ready" || selectedTag === initial.tag) return;
+    if (ask.isAnswering && ask.state.tag !== initial.tag) return;
+    selectTag(initial.tag);
+  }, [loaded, repos, initial.tag, selectedTag, ask.isAnswering, ask.state.tag, selectTag]);
 
   const tag = selectedTag;
   const history = tag ? ask.historyFor(tag) : [];
@@ -81,6 +96,21 @@ export default function AskScreen() {
       </div>
     );
   }
+
+  // The link's file is never shown against another repo; the reason (derived here, never stored) is told only when the
+  // link's repo cannot be selected, not in the one render before the effect above selects it.
+  const linkBlocked = Boolean(initial.tag) && selection?.fromLink === true && tag !== initial.tag;
+  const linkRepo = repos.find((r) => r.tag === initial.tag);
+  const linkNote = !linkBlocked
+    ? null
+    : !linkRepo
+      ? `That link is for ${initial.tag}, which isn't registered here`
+      : linkRepo.state !== "ready"
+        ? `That link is for ${initial.tag}; Ask works once its index is ready`
+        : ask.isAnswering && state.tag !== initial.tag
+          ? `That link is for ${initial.tag}. Wait for the answer on ${tag} or stop it, then open the link again`
+          : null;
+  const viewSelection = linkBlocked ? null : selection;
 
   const pick = (next) => {
     setSelection(next);
@@ -129,8 +159,8 @@ export default function AskScreen() {
   const firstSource = latest ? buildChips({ citationCheck: latest.citationCheck, sources: latest.sources })[0] : null;
   const graphFocus =
     symbolFocus ??
-    (selection
-      ? { file: selection.file, line: selection.start }
+    (viewSelection
+      ? { file: viewSelection.file, line: viewSelection.start }
       : firstSource
         ? { file: firstSource.file, line: firstSource.start }
         : null);
@@ -157,6 +187,7 @@ export default function AskScreen() {
         <p className="visually-hidden" role="status" aria-live="polite">
           {announcement}
         </p>
+        {linkNote ? <StatusBanner tone="warning" icon="alert" title={linkNote} /> : null}
         {history.length > 0 ? (
           <div className={styles.toolbar}>
             <Button variant="ghost" onClick={() => ask.clearHistory(tag)}>
@@ -212,12 +243,12 @@ export default function AskScreen() {
         )}
       </section>
       <section className={styles.code} aria-label="Code viewer">
-        {!selection && browsing ? (
+        {!viewSelection && browsing ? (
           <FileList tag={tag} onPick={pick} onAttach={() => navigate("repos")} />
         ) : (
           <CodeViewer
             tag={tag}
-            selection={selection}
+            selection={viewSelection}
             onSymbolSelect={(name) => setSymbolFocus({ symbol: name })}
             onAttach={() => navigate("repos")}
             onBrowse={() => setBrowsing(true)}
