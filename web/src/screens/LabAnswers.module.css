@@ -1,0 +1,104 @@
+.skeleton {
+  height: 240px;
+  border-radius: var(--radius-16);
+  background: var(--surface-2);
+}
+
+.question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.meta {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+}
+
+.text {
+  font-family: var(--font-heading);
+  font-size: 26px;
+  font-weight: 600;
+}
+
+.expected {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.expectedLabel {
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+/* One to three answers share the row; a fourth wraps to the next one. */
+.columns {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 3), minmax(300px, 1fr));
+  gap: var(--space-16);
+  align-items: start;
+}
+
+.columns[data-count="1"] {
+  --cols: 1;
+}
+
+.columns[data-count="2"] {
+  --cols: 2;
+}
+
+.strip {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-10);
+  padding: var(--space-16);
+  border-radius: var(--radius-12);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--fs-13);
+  line-height: 20px;
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+
+.stripText {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.stripTitle,
+.stripLabel {
+  font-weight: 600;
+}
+
+.stripLink {
+  flex: none;
+  color: var(--accent-text);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.reviewError {
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+.retry {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary-text);
+  font-size: inherit;
+  text-decoration: underline;
+}

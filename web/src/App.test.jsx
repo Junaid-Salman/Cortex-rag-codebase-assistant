@@ -103,3 +103,64 @@ test("switching routes mid-stream keeps AskProvider mounted: tokens keep arrivin
   assert.equal(holder.current.state.answer, "one two three");
   assert.equal(signal.aborted, false);
 });
+
+test("the Lab route shows its own top bar (no Repositories title, no health pill) and the Lab rail link is current", async () => {
+  const api = stubApi({ repos: [READY("a")] });
+  api.extra = (url) => {
+    if (url === "/api/v1/eval/runs") return new Response(JSON.stringify({ runs: [] }));
+    if (url === "/api/v1/eval/dataset")
+      return new Response(JSON.stringify({ status: "reviewed", repo: "a", questions: [] }));
+    throw new Error(url);
+  };
+  window.location.hash = "#/lab";
+  render(<App />);
+  await flush();
+  assert.ok(screen.getByRole("heading", { name: "Lab" }));
+  assert.equal(screen.queryByRole("heading", { name: "Repositories" }), null);
+  assert.ok(screen.getByRole("navigation", { name: "Lab views" }));
+  assert.equal(screen.getByRole("link", { name: "Lab" }).getAttribute("aria-current"), "page");
+  assert.equal(screen.queryByRole("status", { name: /Ollama|Supabase|Ready/ }), null, "no health pill");
+});
+
+test("going Ask -> Lab -> Ask mid-stream keeps the answer streaming and uncancelled", async () => {
+  const api = stubApi({ repos: [READY("a")] });
+  let stream;
+  let signal;
+  api.extra = (url, init) => {
+    if (url === "/api/v1/eval/runs") return new Response(JSON.stringify({ runs: [] }));
+    if (url === "/api/v1/eval/dataset")
+      return new Response(JSON.stringify({ status: "reviewed", repo: "a", questions: [] }));
+    if (url !== "/api/v1/ask") throw new Error(url);
+    signal = init.signal;
+    return new Response(
+      new ReadableStream({
+        start(c) {
+          stream = (event, data) => c.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+        },
+      }),
+    );
+  };
+  window.location.hash = "#/ask";
+  render(
+    <AppProviders>
+      <Shell />
+      <Probe />
+    </AppProviders>,
+  );
+  await flush();
+  await act(async () => {
+    void holder.current.ask({ tag: "a", question: "why?" });
+  });
+  await act(async () => stream("retrieval", { askId: "a1", tag: "a", sources: [], warnings: [] }));
+  await act(async () => stream("token", { text: "one" }));
+  await goto("#/lab");
+  assert.ok(screen.getByRole("heading", { name: "Lab" }));
+  await act(async () => stream("token", { text: " two" }));
+  assert.equal(holder.current.state.answer, "one two");
+  assert.equal(signal.aborted, false);
+  await goto("#/ask");
+  assert.ok(screen.getByRole("region", { name: "Conversation" }));
+  await act(async () => stream("token", { text: " three" }));
+  assert.equal(holder.current.state.answer, "one two three");
+  assert.equal(signal.aborted, false);
+});

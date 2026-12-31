@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { attachRepo, getRepo } from "../api/endpoints.js";
 import { describeAttachError } from "../lib/errorCopy.js";
 import Button from "./Button.jsx";
+import CopyText from "./CopyText.jsx";
 import Dialog from "./Dialog.jsx";
 import Field from "./Field.jsx";
 import StatusBanner from "./StatusBanner.jsx";
@@ -24,13 +25,24 @@ export default function AttachDialog({ initialTag = "", onClose, onAttached }) {
   const [preview, setPreview] = useState(null); // { tag, text } from GET /repos/:tag
   const [problem, setProblem] = useState(null);
   const [confirm, setConfirm] = useState(false);
+  const aliveRef = useRef(true); // false once the dialog is gone: late promises must not set state
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
 
   const lookUp = () => {
     const wanted = tag.trim();
     if (!wanted) return;
     getRepo(wanted)
-      .then((repo) => setPreview({ tag: wanted, text: counts(repo) }))
-      .catch((err) => setPreview({ tag: wanted, text: "", error: describeAttachError(err).message }));
+      .then((repo) => {
+        if (aliveRef.current) setPreview({ tag: wanted, text: counts(repo) });
+      })
+      .catch((err) => {
+        if (aliveRef.current) setPreview({ tag: wanted, text: "", error: describeAttachError(err).message });
+      });
   };
 
   const send = async (replace) => {
@@ -39,13 +51,15 @@ export default function AttachDialog({ initialTag = "", onClose, onAttached }) {
     try {
       const entry = await attachRepo({ tag: tag.trim(), repoPath: folder.trim(), replace });
       onAttached(entry);
+      aliveRef.current = false; // closing unmounts this dialog: nothing below may set state
       onClose();
     } catch (err) {
+      if (!aliveRef.current) return;
       const described = describeAttachError(err);
       if (described.kind === "confirm" && replace === undefined) setConfirm(true);
       else setProblem({ ...described, missing: err?.details?.missing ?? [], checked: err?.details?.checked ?? null });
     } finally {
-      setBusy(false);
+      if (aliveRef.current) setBusy(false);
     }
   };
 
@@ -68,7 +82,7 @@ export default function AttachDialog({ initialTag = "", onClose, onAttached }) {
           onCancel={() => setConfirm(false)}
           onConfirm={async () => {
             await send(tag.trim());
-            setConfirm(false);
+            if (aliveRef.current) setConfirm(false);
           }}
         >
           A folder is already registered for this tag. Attaching a new one replaces it; the index itself is untouched.
@@ -109,7 +123,11 @@ export default function AttachDialog({ initialTag = "", onClose, onAttached }) {
             ) : null}
             {problem && problem.field === null && problem.kind !== "confirm" ? (
               <StatusBanner tone="danger" icon="alert" title={problem.message} role="alert">
-                {problem.hint ? <p>{problem.hint}</p> : null}
+                {problem.hint ? (
+                  <p>
+                    <CopyText text={problem.hint} />
+                  </p>
+                ) : null}
               </StatusBanner>
             ) : null}
             <div className={styles.actions}>

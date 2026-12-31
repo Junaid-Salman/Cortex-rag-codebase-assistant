@@ -55,6 +55,9 @@ export default function JobsProvider({ children }) {
           chunker: "naive",
           replace,
         });
+        // Unmounted while the POST was pending: the job runs server-side and the next mount finds it via
+        // GET /index-jobs, so do not open a subscription nobody tracks.
+        if (!mountedRef.current) return;
         update(twin);
         followJobRef.current?.(twin.id);
       } catch (err) {
@@ -67,7 +70,7 @@ export default function JobsProvider({ children }) {
             intent,
           });
         } else {
-          setTwinError({ code: err?.code, message: err?.message ?? "The text-split baseline didn't start.", intent });
+          setTwinError({ error: err, intent }); // the screen words it through getCopy (never the raw message)
         }
       }
     },

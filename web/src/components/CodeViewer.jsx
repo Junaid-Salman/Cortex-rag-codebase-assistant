@@ -6,6 +6,7 @@ import { clampRange, fileCache, symbolCache } from "../lib/codeCache.js";
 import { classifyToken, grammarFor, MAX_HIGHLIGHT_LINES } from "../lib/syntax.js";
 import Button from "./Button.jsx";
 import { FileIcon, PlusIcon } from "./icons/index.js";
+import CopyText from "./CopyText.jsx";
 import StateCard from "./StateCard.jsx";
 import StatusBanner from "./StatusBanner.jsx";
 import styles from "./CodeViewer.module.css";
@@ -132,7 +133,7 @@ export default function CodeViewer({ tag, selection, onSymbolSelect, onAttach, o
         {header}
         <div className={styles.cardWrap}>
           <StateCard icon={<FileIcon size={36} />} title={card.title} actions={card.actions}>
-            {card.body}
+            <CopyText text={card.body} />
           </StateCard>
         </div>
       </div>
@@ -218,7 +219,11 @@ export default function CodeViewer({ tag, selection, onSymbolSelect, onAttach, o
             code={lines.map((l) => l.text).join("\n")}
             language={language}
           >
-            {({ tokens }) => lines.map((line, i) => renderRow(line, tokens[i]))}
+            {({ tokens }) =>
+              // Prism also splits on a lone \r (the API splits on \n only); when the counts differ, pairing tokens
+              // with lines by index would paint the wrong text, so show plain rows instead.
+              lines.map((line, i) => renderRow(line, tokens.length === lines.length ? tokens[i] : null))
+            }
           </Highlight>
         ) : (
           lines.map((line) => renderRow(line, null))

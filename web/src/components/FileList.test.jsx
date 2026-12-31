@@ -45,8 +45,10 @@ test("no registered folder offers to attach it", async () => {
   assert.equal(onAttach.mock.calls.length, 1);
 });
 
-test("other errors show the API's hint", async () => {
-  await mount(json({ error: { code: "INTERNAL", message: "boom", hint: "Try later." } }, 500));
+test("other errors show Cortex's copy for the code, not the API's message (DI-12)", async () => {
+  await mount(json({ error: { code: "SUPABASE_UNAVAILABLE", message: "raw upstream text", hint: "raw hint" } }, 502));
   assert.ok(screen.getByText("Couldn't list the files"));
-  assert.ok(screen.getByText("Try later."));
+  assert.ok(screen.getByText(/free-tier project pauses after a week/));
+  assert.equal(screen.queryByText("raw upstream text"), null);
+  assert.equal(screen.queryByText("raw hint"), null);
 });

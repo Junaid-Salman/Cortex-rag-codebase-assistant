@@ -127,3 +127,23 @@ test("Attach stays disabled until both fields are filled; Esc closes", async () 
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   assert.equal(onClose.mock.calls.length, 1);
 });
+
+test("DI-12 (8): closing the dialog before a blur lookup resolves sets no state and shows no error text", async () => {
+  let release;
+  stub({
+    post: () => json({}),
+    get: () =>
+      new Promise((resolve) => {
+        release = () => resolve(err("UNKNOWN_TAG", 404));
+      }),
+  });
+  const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+  const view = render(<AttachDialog onClose={vi.fn()} onAttached={vi.fn()} />);
+  await userEvent.type(screen.getByLabelText("Index tag"), "gone");
+  await userEvent.tab(); // blur starts the lookup
+  view.unmount(); // the dialog closes before it answers
+  await act(async () => release());
+  assert.equal(spy.mock.calls.length, 0, "no warning from a late state update");
+  assert.equal(screen.queryByText(/No index called/), null);
+  spy.mockRestore();
+});

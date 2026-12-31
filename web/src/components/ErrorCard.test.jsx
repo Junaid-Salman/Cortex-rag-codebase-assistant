@@ -42,3 +42,18 @@ test("context picks the call-site wording: TAG_IN_USE differs between attach and
   rerender(<ErrorCard error={error} context="index" />);
   assert.ok(screen.getByText("A question is being answered on t."));
 });
+
+test("a backtick span in the copy body renders as <code>, with no literal backticks", () => {
+  const { container } = render(<ErrorCard error={{ code: "API_UNREACHABLE" }} />);
+  const code = container.querySelector("p code");
+  assert.equal(code.textContent, "npm run api");
+  assert.doesNotMatch(container.textContent, /`/);
+});
+
+test("a body without backticks renders unchanged, as plain text", () => {
+  const { container } = render(<ErrorCard error={{ code: "SUPABASE_UNAVAILABLE" }} />);
+  assert.equal(container.querySelector("p code"), null);
+  assert.ok(
+    screen.getByText("The free-tier project pauses after a week without use — wake it in the Supabase dashboard."),
+  );
+});

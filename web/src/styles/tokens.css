@@ -26,6 +26,12 @@
   --on-danger: #ffffff;
   --code-text: #2b1b47;
   --line-num: #6f628a;
+  /* Lab chart series (D-38). Literal hexes, one per config; each is >= 3:1 on bg, surface and surface-2 and every pair
+     is >= 1.3:1 apart in luminance (tokens.test.js). */
+  --series-naive: #8b80a0;
+  --series-ast: #006570;
+  --series-graph: #b9448e;
+  --series-hybrid: #6307ad;
 
   /* Type */
   --font-heading: "Outfit Variable", system-ui, sans-serif;
@@ -43,11 +49,13 @@
 
   /* Radii */
   --radius-3: 3px;
+  --radius-4: 4px;
   --radius-6: 6px;
   --radius-8: 8px;
   --radius-9: 9px;
   --radius-10: 10px;
   --radius-12: 12px;
+  --radius-14: 14px;
   --radius-16: 16px;
   --radius-pill: 999px;
 
@@ -89,4 +97,8 @@
   --on-danger: #1c023e;
   --code-text: #e9dfff;
   --line-num: #8f7db3;
+  --series-naive: #706585;
+  --series-ast: #3fa0a6;
+  --series-graph: #c35599;
+  --series-hybrid: #b99cff;
 }

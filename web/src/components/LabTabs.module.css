@@ -1,0 +1,21 @@
+.tabs {
+  display: flex;
+  flex: none;
+  white-space: nowrap;
+  gap: var(--space-4);
+}
+
+.tab {
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-8);
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.tab[aria-current="page"] {
+  background: var(--surface-2);
+  color: var(--primary-text);
+  font-weight: 600;
+}

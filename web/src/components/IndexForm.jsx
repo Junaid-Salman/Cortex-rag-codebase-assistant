@@ -2,6 +2,7 @@ import { useState } from "react";
 import { describeIndexError, validateIndexForm } from "../lib/errorCopy.js";
 import { useJobs } from "../state/useJobs.js";
 import Button from "./Button.jsx";
+import CopyText from "./CopyText.jsx";
 import Card from "./Card.jsx";
 import Field from "./Field.jsx";
 import { PlusIcon } from "./icons/index.js";
@@ -103,7 +104,11 @@ export default function IndexForm({ prefill = {}, onViewJob, onStarted, folderRe
 
         {problem && problem.field === null ? (
           <StatusBanner tone="danger" icon="alert" title={problem.message} role="alert">
-            {problem.hint ? <p>{problem.hint}</p> : null}
+            {problem.hint ? (
+              <p>
+                <CopyText text={problem.hint} />
+              </p>
+            ) : null}
             {problem.kind === "running" && onViewJob ? (
               <Button variant="secondary" onClick={onViewJob}>
                 View job

@@ -52,3 +52,12 @@ test("an API that rejects this page's address names CORTEX_ALLOWED_ORIGINS", asy
   assert.ok(screen.getByText("The API rejects this page's address"));
   assert.ok(screen.getByText(/CORTEX_ALLOWED_ORIGINS/));
 });
+
+test("the start command in the banner text is <code>, not literal backticks", async () => {
+  const api = stubApi();
+  api.down = true;
+  await mount();
+  const banner = screen.getByRole("alert");
+  assert.equal(banner.querySelector("code").textContent, "npm run api");
+  assert.doesNotMatch(banner.textContent, /`/);
+});

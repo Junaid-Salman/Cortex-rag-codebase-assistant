@@ -1,0 +1,19 @@
+/* The bar's controls never shrink or wrap (a squeezed k switch used to break "k = 10" onto two lines): the bar is
+   built for 1280 px and up, and the spacer is what gives way. Scoped to the Lab; Segmented itself is unchanged. */
+.controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-12);
+  white-space: nowrap;
+}
+
+.controls button,
+.controls select {
+  white-space: nowrap;
+}
+
+.reload {
+  flex: none;
+  white-space: nowrap;
+}

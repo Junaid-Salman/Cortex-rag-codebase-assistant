@@ -423,3 +423,33 @@ test("H2: our own retrieval event clears a stale busy-elsewhere notice", async (
   await send(api, "retrieval", RETRIEVAL);
   assert.equal(holder.current.otherAsk, null);
 });
+
+test("DI-12 (4): unmounting while a 'Wait for it' probe is in flight schedules no further polls", async () => {
+  setupApi({ status: { busy: true, askId: "z", tag: "t", startedAt: "x" } });
+  const real = globalThis.fetch;
+  let statusCalls = 0;
+  let release;
+  let hold = false;
+  vi.stubGlobal("fetch", (url, init) => {
+    if (url === "/api/v1/ask/status") {
+      statusCalls++;
+      if (hold)
+        return new Promise((resolve) => {
+          release = () => resolve(new Response(JSON.stringify({ busy: true, askId: "z", tag: "t", startedAt: "x" })));
+        });
+    }
+    return real(url, init);
+  });
+  const view = await mount();
+  act(() => holder.current.waitForIdle({ tag: "t", question: "queued?" }));
+  hold = true;
+  await advance(5000); // the poll starts and its probe hangs
+  view.unmount();
+  const before = statusCalls;
+  await act(async () => {
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  await advance(30000);
+  assert.equal(statusCalls, before, "no timer was scheduled after unmount");
+});

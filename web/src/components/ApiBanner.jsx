@@ -1,6 +1,7 @@
 import { getCopy } from "../lib/errorCopy.js";
 import { useHealth } from "../state/useHealth.js";
 import Button from "./Button.jsx";
+import CopyText from "./CopyText.jsx";
 import CommandBox from "./CommandBox.jsx";
 import { RefreshIcon } from "./icons/index.js";
 import StatusBanner from "./StatusBanner.jsx";
@@ -19,7 +20,9 @@ export default function ApiBanner() {
   return (
     <div className={styles.banner}>
       <StatusBanner tone="danger" icon="alert" title={copy.title} role="alert">
-        <p>{copy.body}</p>
+        <p>
+          <CopyText text={copy.body} />
+        </p>
       </StatusBanner>
       {copy.command ? <CommandBox command={copy.command} /> : null}
       <Button variant="secondary" icon={<RefreshIcon size={16} />} onClick={refresh}>

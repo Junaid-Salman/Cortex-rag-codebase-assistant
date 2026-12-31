@@ -286,3 +286,41 @@ test("M1: cancelling a job also forgets its tag's cached files (the rows are hal
   assert.equal(fileCache.has("my-api\u0000a.js"), false);
   fileCache.clear();
 });
+
+test("DI-12 (5): unmounting while the twin POST is pending opens no job subscription", async () => {
+  const api = stubJobsApi();
+  const view = await mount();
+  await act(async () => {
+    await holder.current.startJob({ repoPath: "/r", name: "my-api", twin: true });
+  });
+  let release;
+  api.post = () =>
+    new Promise((resolve) => {
+      release = () =>
+        resolve(
+          new Response(JSON.stringify({ job: JOB({ id: "tw", chunker: "naive", tag: "my-api-naive" }) }), {
+            status: 202,
+          }),
+        );
+    });
+  await send(api, 0, "end", JOB({ id: api.subscriptions[0], status: "succeeded", stage: "done" }));
+  assert.equal(typeof release, "function", "the twin POST is in flight");
+  view.unmount();
+  await act(async () => {
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  assert.equal(api.subscriptions.length, 1, "only the AST job was ever followed");
+});
+
+test("DI-12 (1): a failed twin start keeps the ApiError itself for the screen to word", async () => {
+  const api = stubJobsApi();
+  await mount();
+  await act(async () => {
+    await holder.current.startJob({ repoPath: "/r", name: "my-api", twin: true });
+  });
+  api.post = () => envelope("JOB_RUNNING", 409);
+  await send(api, 0, "end", JOB({ id: api.subscriptions[0], status: "succeeded", stage: "done" }));
+  assert.equal(holder.current.twinError.error.code, "JOB_RUNNING");
+  assert.equal(holder.current.twinError.intent.name, "my-api");
+});

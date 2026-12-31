@@ -86,3 +86,17 @@ test("jobEvents opens a GET stream on the job's events path", async () => {
   await api.jobEvents("j1", { onEvent() {} });
   assert.equal(fetchMock.mock.calls[0][0], "/api/v1/index-jobs/j1/events");
 });
+
+test("eval routes use the documented paths and encode ids as one segment (Lab)", async () => {
+  assert.equal((await call(() => api.listEvalRuns()))[0], "/api/v1/eval/runs");
+  assert.equal(
+    (await call(() => api.getEvalRun("eval-2026-10-16T11-54-48-975Z")))[0],
+    "/api/v1/eval/runs/eval-2026-10-16T11-54-48-975Z",
+  );
+  assert.equal((await call(() => api.getEvalRun("../x")))[0], "/api/v1/eval/runs/..%2Fx");
+  assert.equal((await call(() => api.getEvalDataset()))[0], "/api/v1/eval/dataset");
+  assert.equal((await call(() => api.listAnswerSets()))[0], "/api/v1/eval/answers");
+  assert.equal((await call(() => api.getAnswerSet("answers-cited")))[0], "/api/v1/eval/answers/answers-cited");
+  assert.equal((await call(() => api.getAnswerSet("a/b?c")))[0], "/api/v1/eval/answers/a%2Fb%3Fc");
+  assert.equal((await call(() => api.getEvalReview()))[0], "/api/v1/eval/review");
+});

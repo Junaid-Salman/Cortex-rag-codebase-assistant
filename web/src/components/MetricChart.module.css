@@ -1,0 +1,87 @@
+.card {
+  flex: 1 1 0;
+}
+
+.plot {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.bar {
+  fill: var(--text-muted); /* a config with no series token still draws */
+}
+
+.bar[data-config="naive"] {
+  fill: var(--series-naive);
+}
+
+.bar[data-config="ast"] {
+  fill: var(--series-ast);
+}
+
+.bar[data-config="graph"] {
+  fill: var(--series-graph);
+}
+
+.bar[data-config="hybrid"] {
+  fill: var(--series-hybrid);
+}
+
+.value {
+  fill: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.group {
+  fill: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.legend {
+  display: flex;
+  gap: var(--space-16);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legendItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-3);
+  background: var(--text-muted);
+}
+
+.swatch[data-config="naive"] {
+  background: var(--series-naive);
+}
+
+.swatch[data-config="ast"] {
+  background: var(--series-ast);
+}
+
+.swatch[data-config="graph"] {
+  background: var(--series-graph);
+}
+
+.swatch[data-config="hybrid"] {
+  background: var(--series-hybrid);
+}

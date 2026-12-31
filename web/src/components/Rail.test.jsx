@@ -26,17 +26,19 @@ test("Repos and Ask are links; the current route has aria-current", async () => 
   assert.equal(screen.getByRole("link", { name: "Repos" }).getAttribute("href"), "#/repos");
 });
 
-test("Lab is aria-disabled, has no href, and shows its tooltip on keyboard focus (Q25)", async () => {
-  await mount("repos");
-  const lab = screen.getByText("Lab").closest("[aria-disabled]");
-  assert.equal(lab.getAttribute("aria-disabled"), "true");
-  assert.equal(lab.getAttribute("href"), null);
-  assert.equal(screen.queryByRole("tooltip"), null);
-  await userEvent.tab(); // Repos
-  await userEvent.tab(); // Ask
-  await userEvent.tab(); // Lab
+test("Lab is a link to #/lab, and aria-current follows the Lab route (Q25 tooltip is gone)", async () => {
+  await mount("lab");
+  const lab = screen.getByRole("link", { name: "Lab" });
+  assert.equal(lab.getAttribute("href"), "#/lab");
+  assert.equal(lab.getAttribute("aria-current"), "page");
+  assert.equal(lab.getAttribute("aria-disabled"), null);
+  assert.equal(screen.getByRole("link", { name: "Ask" }).getAttribute("aria-current"), null);
+  for (let i = 0; i < 3; i++) await userEvent.tab(); // Repos, Ask, Lab
   assert.equal(document.activeElement, lab);
-  assert.equal(screen.getByRole("tooltip").textContent, "Lab arrives in the next update");
-  await userEvent.tab();
   assert.equal(screen.queryByRole("tooltip"), null);
+});
+
+test("Lab is not current on another route", async () => {
+  await mount("repos");
+  assert.equal(screen.getByRole("link", { name: "Lab" }).getAttribute("aria-current"), null);
 });

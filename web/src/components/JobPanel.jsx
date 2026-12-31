@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { getCopy } from "../lib/errorCopy.js";
 import { formatElapsed } from "../lib/format.js";
 import { jobSteps } from "../lib/jobStages.js";
 import { useNow } from "../lib/useNow.js";
 import { useJobs } from "../state/useJobs.js";
 import Button from "./Button.jsx";
 import Card from "./Card.jsx";
+import CopyText from "./CopyText.jsx";
 import Dialog from "./Dialog.jsx";
 import { AlertIcon, CheckIcon, StopIcon } from "./icons/index.js";
 import LensSpinner from "./LensSpinner.jsx";
@@ -42,6 +44,7 @@ export default function JobPanel({ onRetry, panelRef }) {
   const [cancelError, setCancelError] = useState(null);
   const now = useNow(running);
   if (!job) return null;
+  const cancelCopy = cancelError ? getCopy(cancelError.code, "job", cancelError) : null;
 
   const { steps, done, total, label } = jobSteps(job);
   const started = Date.parse(job.startedAt);
@@ -109,12 +112,13 @@ export default function JobPanel({ onRetry, panelRef }) {
 
       {note ? <StatusBanner tone="warning" icon="alert" title={note} /> : null}
       {cancelError ? (
-        <StatusBanner
-          tone="danger"
-          icon="alert"
-          title={cancelError.message || "Couldn't cancel the job"}
-          role="alert"
-        />
+        <StatusBanner tone="danger" icon="alert" title={cancelCopy.title} role="alert">
+          {cancelCopy.body ? (
+            <p>
+              <CopyText text={cancelCopy.body} />
+            </p>
+          ) : null}
+        </StatusBanner>
       ) : null}
 
       <div className={styles.actions}>
